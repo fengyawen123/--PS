@@ -1,0 +1,8 @@
+body.smartEditing{grid-template-rows:56px 40px 46px minmax(0,1fr) 30px}
+#smartBar{display:flex;align-items:center;gap:12px;padding:0 16px;background:#1d302f;border-bottom:1px solid #34524e;font-size:12px;white-space:nowrap;min-width:0}
+#smartBar strong{color:var(--accent)}
+#smartBar span{overflow:hidden;text-overflow:ellipsis;flex:1}
+#smartBar small{font-size:12px;color:#b3c9c6}
+#smartBar button{height:28px;flex-shrink:0}
+#smartBar button.primary{background:var(--accent);color:#15312b;font-weight:600}
+@media(max-width:720px){#smartBar small{display:none}}

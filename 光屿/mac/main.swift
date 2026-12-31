@@ -43,6 +43,10 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
     var closing = false
     var processing = false
     var status = ""
+    let recovery = RecoveryStore()
+    var recoveryID = ""
+    var parentName:String?
+    var interrupted = false
     var entry: URL { Bundle.main.url(forResource: "Editor", withExtension: "html")! }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -99,17 +103,28 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
         if window.attachedSheet != nil || processing { NSSound.beep(); return false }
         if !window.isDocumentEdited { return true }
         let alert = NSAlert()
-        alert.messageText = "保存对“"+status+"”的修改？"
-        alert.informativeText = "关闭前可保存为光屿项目，保留图层、文字和蒙版。"
-        alert.addButton(withTitle:"保存项目")
+        if let parentName {
+            alert.messageText = "应用智能对象并保存“"+parentName+"”？"
+            alert.informativeText = "关闭将同时结束智能对象和父项目的编辑。选择全部放弃也会删除该项目的恢复副本。"
+            alert.addButton(withTitle:"应用并保存项目")
+        } else {
+            alert.messageText = "保存对“"+status+"”的修改？"
+            alert.informativeText = "保存光屿项目可保留图层、文字和蒙版。选择不保存会删除该项目的恢复副本。"
+            alert.addButton(withTitle:"保存项目")
+        }
         alert.addButton(withTitle:"取消").keyEquivalent="\u{1b}"
-        alert.addButton(withTitle:"不保存")
+        alert.addButton(withTitle:parentName == nil ? "不保存" : "全部放弃")
         switch alert.runModal() {
-        case .alertThirdButtonReturn: window.isDocumentEdited = false; return true
+        case .alertThirdButtonReturn:
+            do {
+                if !recoveryID.isEmpty {try recovery.discardOnClose(recoveryID)}
+            } catch {report(error.localizedDescription);return false}
+            window.isDocumentEdited = false
+            return true
         case .alertFirstButtonReturn:
             if !closing {
                 closing = true
-                web.callAsyncJavaScript("return await save()",arguments:[:],in:nil,in:.page) { result in
+                web.callAsyncJavaScript("return await save(true)",arguments:[:],in:nil,in:.page) { result in
                     self.closing = false
                     if case .success(let value) = result, value as? Bool == true {
                         self.window.isDocumentEdited = false
@@ -192,6 +207,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
     }
     func webView(_ webView:WKWebView,runOpenPanelWith parameters:WKOpenPanelParameters,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping ([URL]?)->Void) {
         let panel = openPanel()
+        if let type = UTType(filenameExtension:"psb") {panel.allowedContentTypes.append(type)}
         panel.beginSheetModal(for:window) { completionHandler($0 == .OK ? panel.urls : nil) }
     }
     func webView(_ webView:WKWebView,runJavaScriptAlertPanelWithMessage message:String,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping ()->Void){
@@ -215,7 +231,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
     }
     func webViewWebContentProcessDidTerminate(_ webView:WKWebView){
         ready = false
-        report("编辑进程意外退出。请重新打开上次保存的项目。")
+        interrupted = true
         webView.loadFileURL(entry,allowingReadAccessTo:entry)
     }
     func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage,replyHandler reply:@escaping Reply) {
@@ -225,16 +241,31 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
         case "ready":
             ready = true
             buildMenus(body["menus"] as? [[String:Any]] ?? [])
-            reply(true,nil)
+            reply(["interrupted":interrupted,"opening":pendingURL != nil],nil)
+            interrupted = false
             deliverURL()
             #if TEST_HOST
             runSmokeTests(self)
             #endif
+        case "recoveryWrite","recoveryRead","recoveryList","recoveryDelete","recoveryInterval":
+            recovery.request(op,body,reply)
+        case "fontFamilies":
+            reply(NSFontManager.shared.availableFontFamilies.sorted { $0.localizedStandardCompare($1) == .orderedAscending },nil)
+        case "fontFaceForFamily":
+            var traits:NSFontTraitMask = []
+            if body["bold"] as? Bool == true {traits.insert(.boldFontMask)}
+            if body["italic"] as? Bool == true {traits.insert(.italicFontMask)}
+            guard let family=body["family"] as? String,family.count<=255,
+                  let font=NSFontManager.shared.font(withFamily:family,traits:traits,weight:traits.contains(.boldFontMask) ? 9 : 5,size:16)
+            else {reply(NSNull(),nil);return}
+            reply(["name":font.fontName,"family":font.familyName ?? family,"full":font.displayName ?? font.fontName],nil)
         case "fontFaces":
             guard let names=body["names"] as? [String], names.count<=5000,
                   names.allSatisfy({ $0.count<=255 }) else {reply(nil,"字体名称无效"); return}
             reply(lookupFaces(names),nil)
         case "state":
+            parentName = body["parentName"] as? String
+            recoveryID = body["recoveryID"] as? String ?? ""
             status = body["title"] as? String ?? "光屿"
             window.title = status+" — 光屿"
             window.isDocumentEdited = body["dirty"] as? Bool ?? false
@@ -257,7 +288,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
             let panel = NSSavePanel()
             let file = URL(fileURLWithPath:name).lastPathComponent
             let ext = (file as NSString).pathExtension.lowercased()
-            guard ["png","jpg","webp","gy","psd","zip"].contains(ext), data.count <= maxBytes else {reply(nil,"保存格式无效或文件超过 128 MB");return}
+            guard ["png","jpg","jpeg","gif","webp","gy","psd","psb","zip"].contains(ext), data.count <= maxBytes else {reply(nil,"保存格式无效或文件超过 128 MB");return}
             if let type = ext == "gy" ? projectType : UTType(filenameExtension:ext) { panel.allowedContentTypes=[type] }
             panel.nameFieldStringValue = file
             panel.canCreateDirectories = true

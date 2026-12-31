@@ -20,6 +20,7 @@ function prepareBoard(d,projectName,i){
  b.reference=clone(b);return b
 }
 function openWorkspace(list,active=0,gap=120,initialTool='move'){
+ if(!smartActive())recoveryBegin();
  selectionIds=null;boxPick=false;leaveMask();boardGap=gap;boards=list.map((d,i)=>prepareBoard(d,list[0].name,i));
  doc=boards[active];id=doc.last;origin=doc.reference;
  index=-1;hist=[];rect=null;drag=null;compare=false;pending=false;handles=false;

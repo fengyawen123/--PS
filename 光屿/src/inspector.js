@@ -59,11 +59,15 @@ function syncInspector(){
  }
 }
 function layerInspector(panel,l){
- const kind=l.vector?'矢量形状':l.text?'文字':l.psdSpecial?.placedLayer?'智能对象':l.psdSpecial?.vectorFill?'PSD 形状':'像素';
+ if(l.psdAdjustment&&!l.psdChanged)return psdAdjustmentPanel(panel,l);
+ const kind=l.vector?'矢量形状':l.text?'文字':smartLayer(l)?'智能对象':l.psdSpecial?.vectorFill?'PSD 形状':'像素';
  const field=(key,min,max)=>'<label>'+key.toUpperCase()+'<input title="'+({w:'宽度',h:'高度',x:'水平位置',y:'垂直位置'})[key]+' (px)" data-position="'+key+'" type="number" step="1" min="'+min+'" max="'+max+'"></label>';
  const locked=layerLocked(l)||!layerVisible(l)||doc.psdArtboard?.hidden;
  panel.innerHTML='<div id="layerInfo"><div class="infoTitle">'+icon(l.vector?'PenNib':l.text?'Type':'Layers',15)+'<b>'+kind+'图层</b><span>'+esc(l.name)+'</span></div>'+
-  '<fieldset '+(locked?'disabled':'')+'><div class="infoTitle">变换 <small>像素</small></div>'+
+  '<fieldset '+(locked?'disabled':'')+'>'+
+  (smartLayer(l)?'<div class="smartProperties"><small>'+esc(l.psdSpecial.placedLayer.external?'外部链接':'嵌入内容')+' · '+smartInstances(l).length+' 个实例</small>'+
+   btn('smartEdit','Pencil','编辑智能对象的内部文档','编辑内容')+btn('smartReplace','RefreshCcw','从本地文件替换内容','替换内容')+'</div>':'')+
+  '<div class="infoTitle">变换 <small>像素</small></div>'+
   '<div class="infoGrid">'+field('w',1,24000)+btn('inspectRatio','Chain','锁定宽高比')+field('h',1,24000)+field('x',-120000,120000)+'<span></span>'+field('y',-120000,120000)+'</div>'+
   '<div class="infoButtons">'+btn('inspectLeft','RotateCcw','逆时针旋转图层 90°')+btn('inspectRight','RotateCw','顺时针旋转图层 90°')+btn('inspectFlip','FlipHorizontal2','水平翻转图层')+btn('inspectFlipY','FlipVertical2','垂直翻转图层')+
   (l.vector?btn('inspectVector','PenNib','编辑矢量形状','编辑形状'):l.text?btn('inspectType','Type','在画布上编辑','编辑文字'):btn('transform','Scaling','显示变换控件','变换'))+'</div>'+

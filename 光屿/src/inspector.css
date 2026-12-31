@@ -56,3 +56,7 @@
 #layerInfo .setGaps button{flex:1;color:var(--fg);background:#ffffff09}
 #layerInfo .setGaps button:hover{background:#ffffff18}
 #layerInfo .setSize{letter-spacing:-.15px}
+.smartProperties{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.smartProperties small{grid-column:span 2;font-size:12px}
+.smartProperties button{color:var(--accent);font-size:12px;border:1px solid var(--border)}
+@media(min-width:961px){header #name{position:static;transform:none;min-width:0;margin:auto;max-width:24vw}header nav,header .end{flex:none}header .end{margin-left:0}}

@@ -55,9 +55,13 @@ const boardArchive = (() => {
     new Uint8Array(view.buffer, length).set(filename);
     return view.buffer;
   }
-  async function encode(b, format, quality) {
+  async function encode(b, format, quality, report) {
     if (!validSize(b.w, b.h)) throw Error('尺寸超出限制，请调整画板大小。');
-    if (format === 'psd') return (await exportPSD(b)).blob;
+    if (format === 'psd') {
+      const result = await exportPSD(b);
+      report.push(...result.report);
+      return result.blob;
+    }
     const c = cn(b.w, b.h);
     try {
       const g = ctx(c);
@@ -73,7 +77,7 @@ const boardArchive = (() => {
       c.width = c.height = 0;
     }
   }
-  async function build(items, format, quality, onProgress) {
+  async function build(items, format, quality, onProgress, report = []) {
     if (!items.length) throw Error('请至少选择一个画板。');
     if (items.length > 65534) throw Error('画板数量过多，请分批导出。');
     if (format === 'jpg') format = 'jpeg';
@@ -88,7 +92,7 @@ const boardArchive = (() => {
       await onProgress?.(i + 1, items.length);
       const name = uniqueName(used, b.title, ext);
       let blob;
-      try { blob = await encode(b, format, quality); }
+      try { blob = await encode(b, format, quality, report); }
       catch (e) { throw Error('画板「' + b.title + '」导出失败。' + e.message); }
       if (offset + dirSize + blob.size + 76 + name.length * 2 + 22 > maxSize)
         throw Error('压缩包超过 128 MiB，请在导出窗口减少勾选的画板，分批导出。');
@@ -111,16 +115,18 @@ const boardArchive = (() => {
   return { build, safeName };
 })();
 
-async function makeBoardZip(items, format = 'png', quality = .93, onProgress) {
-  return boardArchive.build(items, format, quality, onProgress);
+async function makeBoardZip(items, format = 'png', quality = .93, onProgress, report = []) {
+  return boardArchive.build(items, format, quality, onProgress, report);
 }
 
 async function saveBoardZip(items, options) {
   try {
+    const report = [];
     const archive = await makeBoardZip(items, options.format, +options.quality / 100, async (i, count) => {
       progress('正在导出画板 ' + i + ' / ' + count);
       await delayPaint();
-    });
+    }, report);
+    if (report.length && !confirmPsdExport(report, [], true)) return;
     progress('正在保存 ZIP 文件…');
     const fileName = boardArchive.safeName(options.name.replace(/\.zip$/i, ''), '全部画板') + '.zip';
     if (await download(archive, fileName)) toast('已导出 ' + items.length + ' 个画板');

@@ -1,0 +1,16 @@
+#recoveryStatus{font-size:11px;font-variant-numeric:tabular-nums;gap:5px}
+#recoveryStatus.warning,#fields .backupError{color:#ffbd79}
+dialog:has(#recoveryCenter){width:min(480px,94vw)}
+#recoveryCenter{display:grid;gap:13px;min-width:0}
+#recoveryCenter small{color:var(--sub);line-height:1.55}
+#recoveryCenter .backupList{max-height:min(42vh,330px);overflow:auto;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:#1e2024}
+#recoveryCenter .backupEmpty{height:88px;color:var(--sub);display:flex;align-items:center;justify-content:center;gap:9px}
+#recoveryCenter .backupRow{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;gap:8px;align-items:center;padding:12px 0}
+#recoveryCenter .backupRow + .backupRow{border-top:1px solid var(--line)}
+#recoveryCenter .backupRow b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px}
+#recoveryCenter [data-restore]{padding:0 13px;height:30px}
+#recoveryCenter [data-forget]{color:#a9acb6}
+#recoveryCenter [data-forget]:hover{color:#ff9a95}
+#recoveryCenter #recoveryInterval{width:112px;padding:0 9px}
+#backupNow{justify-self:start;font-size:12px;height:30px}
+#backupNow:disabled{display:none}

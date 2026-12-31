@@ -1,32 +1,49 @@
 
 // Multi-board files deduplicate the source canvases shared by board copies.
 // Paths, history and original-comparison buffers never leave this session.
-function encodeProject(){
- doc.last=id;
+function encodeProject(cache,workspace){
+ const current=workspace?.doc||doc,stack=workspace?.boards||boards;
+ const selected=workspace?.id??id;
  const images=[],psdAssets=[],indexes=new Map();let pixels=0,layerCount=0;
  function storeImage(c){
   if(indexes.has(c))return indexes.get(c);
   pixels+=c.width*c.height;
   if(pixels>80000000)throw Error('项目的独立图层和蒙版超过 8000 万像素，请先合并部分图层。');
-  const data=c.toDataURL();
+  const data=cache?.old.get(c)||c.toDataURL();
+  cache?.next.set(c,data);
   if(!data.startsWith('data:image/png;base64,'))throw Error('图层编码失败，请缩小画布。');
   indexes.set(c,images.length);images.push(data);return images.length-1
  }
  function storeGroup(f) {
   return {...f,mask:f.mask?storeImage(f.mask):undefined}
  }
- const list=boards.map(b=>({
-  title:b.title,bx:b.bx,by:b.by,w:b.w,h:b.h,id:b.last,
+ const list=stack.map(b=>({
+  title:b.title,bx:b.bx,by:b.by,w:b.w,h:b.h,id:b===current?selected:b.last,
   psdArtboard:b.psdArtboard,psdResources:b.psdResources,psdOutside:b.psdOutside,
   layers:b.layers.map(l=>{
    if(++layerCount>500)throw Error('最多保存 500 个图层，请先合并部分图层。');
    return {...l,groups:l.groups?.map(storeGroup),fxPatterns:packEffectPatterns(l,psdAssets),psdSpecial:psdPackSpecial(l.psdSpecial,psdAssets),src:storeImage(l.src),mask:l.mask?storeImage(l.mask):undefined}
   })
  }));
- return {format:'guangyu-2',name:doc.name,active:activeBoardIndex(),gap:boardGap,boards:list,images,psdAssets}
+ return {format:'guangyu-2',name:current.name,active:stack.indexOf(current),gap:workspace?.boardGap??boardGap,boards:list,images,psdAssets}
 }
 async function restore(file){
- const p=JSON.parse(await file.text()),legacy=p.format==='guangyu-1',list=legacy?[p]:p.boards;
+ const p=JSON.parse(await file.text()),parent=await decodeProject(p);
+ let child;
+ if(p.smartDraft){
+  const active=parent.boards[parent.active];
+  if(!smartLayer(active.layers.find(l=>l.id===active.last)))throw Error('智能对象草稿缺少父图层');
+  child=await decodeProject(p.smartDraft)
+ }
+ openWorkspace(parent.boards,parent.active,parent.gap);
+ if(child){
+  dirty=true;
+  smartEnter(cur(),{...child,recovered:true});
+  dirty=true;syncWindow()
+ }
+}
+async function decodeProject(p){
+ const legacy=p.format==='guangyu-1',list=legacy?[p]:p.boards;
  if(!legacy&&(p.format!=='guangyu-2'||!Array.isArray(p.images)))throw Error('不支持此项目版本');
  if(!Array.isArray(list)||!list.length||list.length>500)throw Error('项目画板数据无效');
  let count=0,total=0;const sources=new Map(),loaded=[];
@@ -82,6 +99,6 @@ async function restore(file){
   loaded.push({name:String(p.name||'未命名'),title:legacy?'画板 1':String(b.title||'画板 '+(i+1)),bx:legacy?0:b.bx,by:legacy?0:b.by,w:b.w,h:b.h,layers:ls,last:selected,psdResources:b.psdResources,psdArtboard:b.psdArtboard,psdOutside:b.psdOutside})
  }
  await psdMatchFonts(loaded.flatMap(b=>b.layers));
- openWorkspace(loaded,!legacy&&Number.isInteger(p.active)&&loaded[p.active]?p.active:0,Number.isFinite(p.gap)?clamp(p.gap,0,12000):120)
+ return {boards:loaded,active:!legacy&&Number.isInteger(p.active)&&loaded[p.active]?p.active:0,gap:Number.isFinite(p.gap)?clamp(p.gap,0,12000):120}
 }
 

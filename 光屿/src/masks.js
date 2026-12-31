@@ -77,7 +77,12 @@ function maskPreview(g){
   g.fillStyle='black';g.fillRect(0,0,doc.w,doc.h);
   g.setTransform(fromLocal(l));g.drawImage(m,0,0)
  }else if(tintMode==='dark'||tintMode==='light'){
-  g.fillStyle=tintMode==='dark'?'#101010':'white';g.fillRect(0,0,doc.w,doc.h);paint(g,{...l,mode:'source-over'})
+  if(l.psdAdjustment){
+   g.setTransform(fromLocal(l));g.globalCompositeOperation='destination-in';g.drawImage(m,0,0);
+   g.resetTransform();g.globalCompositeOperation='destination-over'
+  }
+  g.fillStyle=tintMode==='dark'?'#101010':'white';g.fillRect(0,0,doc.w,doc.h);
+  if(!l.psdAdjustment)paint(g,{...l,mode:'source-over'})
  }else{
   const c=negativeMask(m),overlay=ctx(c);overlay.globalCompositeOperation='source-in';overlay.fillStyle='#ff3459';overlay.fillRect(0,0,c.width,c.height);
   g.setTransform(fromLocal(l));g.globalAlpha=.58;g.drawImage(c,0,0)
@@ -99,6 +104,9 @@ function setMask(l,m,label){
  maskID=l.id;tab='mask';tintMode='normal';rect=null;tool='brush';maskColor='#000000';maskBack='#ffffff';commit(label)
 }
 function newMask(l,hide=false){
+ // Native adjustment layers have no raster extent until a mask is created.
+ if(l.psdAdjustment&&!l.mask&&!l.psdSpecial?.vectorMask)
+  Object.assign(l,{src:cn(doc.w,doc.h),x:0,y:0,w:doc.w,h:doc.h,q:0,flip:false});
  const {width:w,height:h}=l.src;
  let c=cn(w,h);
  if(tool==='select'&&rect){
@@ -118,20 +126,20 @@ function maskThumb(l,b){
 }
 function maskProperties(p,l){
  if(!l.mask){
-  p.innerHTML='<div class="maskInfo">'+icon('Mask',30)+'<b>图层蒙版</b><span>隐藏部分图层，同时保留原图。可先用矩形选框圈出要保留的范围。</span>'+btn('maskAdd','Mask','添加图层蒙版','添加蒙版')+btn('cutout','Sparkles','识别主体','智能抠图')+'</div>';return
+  p.innerHTML='<div class="maskInfo">'+icon('Mask',30)+'<b>图层蒙版</b><span>隐藏部分图层，同时保留原图。可先用矩形选框圈出要保留的范围。</span>'+btn('maskAdd','Mask','添加图层蒙版','添加蒙版')+(l.psdAdjustment?'':btn('cutout','Sparkles','识别主体','智能抠图'))+'</div>';return
  }
  let s='<div class="maskActions">'+btn('maskEdit','Brush','编辑蒙版','修边')+btn('maskInvert','Contrast','反相','反相')+btn('maskToggle',l.maskDisabled?'Eye':'EyeOff','切换蒙版',l.maskDisabled?'启用':'停用')+'</div>';
  s+='<div class="maskView">'+[['normal','合成'],['mono','黑白'],['red','叠加'],['light','白底'],['dark','黑底']].map(([v,t])=>`<button class="${tintMode===v?'active':''}" data-a="view-${v}">${t}</button>`).join('')+'</div>';
  for(const [k,name,v] of [['density','浓度 (%)',l.density??100],['feather','羽化 (px)',l.feather??0]]){
  s+=`<div class="control"><label>${name}</label><input type="number" data-mask="${k}" min="0" max="100" value="${v}"><input type="range" data-mask="${k}" min="0" max="100" aria-label="${name}" value="${v}"></div>`
  }
- s+='<small>'+(l.maskDisabled?'蒙版已停用，启用后可继续修边。':'黑色隐藏，白色恢复。按 X 交换颜色。')+'</small><div class="maskActions">'+btn('maskApply','Check','合并到像素','应用蒙版')+btn('maskDelete','Trash2','保留原图','删除蒙版')+'</div>';
- s+='<div class="maskActions subjectRow">'+btn('fitSubject','ZoomIn','缩放至主体','看细节')+btn('subjectPNG','Download','导出当前图层并裁掉透明边缘','导出主体 PNG')+'</div>';
+ s+='<small>'+(l.maskDisabled?'蒙版已停用，启用后可继续修边。':'黑色隐藏，白色恢复。按 X 交换颜色。')+'</small><div class="maskActions">'+(l.psdAdjustment?'':btn('maskApply','Check','合并到像素','应用蒙版'))+btn('maskDelete','Trash2','保留原图','删除蒙版')+'</div>';
+ if(!l.psdAdjustment)s+='<div class="maskActions subjectRow">'+btn('fitSubject','ZoomIn','缩放至主体','看细节')+btn('subjectPNG','Download','导出当前图层并裁掉透明边缘','导出主体 PNG')+'</div>';
  p.innerHTML='<div id="maskPanel">'+s+'</div>'
 }
 function maskAdjustment(el,final){
  const l=cur(),k=el.dataset.mask;if(!l.mask)return;
- if(!writable()){properties();return}
+ if(!writable(l,true)){properties();return}
  l[k]=clamp(round(+el.value),0,100);
  $$('[data-mask="'+k+'"]').forEach(t=>{if(t!==el||final)t.value=l[k]});
  compare=false;
@@ -147,7 +155,8 @@ function maskAction(k,e){
  if(k==='maskRemove'){if(!confirm('删除当前蒙版并保留原图？'))return;k='maskDelete'}
  if(k==='maskAdd'&&l.mask&&!(rect&&tool==='select'))k='maskEdit';
  if(k==='maskEdit'&&l.mask)return maskFocus(l);
- if(!writable())return;
+ if(l.psdAdjustment&&k==='maskApply')return toast('调整图层请保留可编辑蒙版');
+ if(!writable(l,true))return;
  if(k==='maskAdd'||k==='maskHide'){
   if(l.mask&&!confirm('用新蒙版替换现有蒙版？'))return;
   return newMask(l,k==='maskHide'||e?.altKey)
@@ -177,7 +186,7 @@ function maskStroke(p,first){
 }
 function beginMaskPaint(l,d,p){
  if(l.maskDisabled)return toast('蒙版已停用，请先启用');
- if(!writable())return;
+ if(!writable(l,true))return;
  const {width:w,height:h}=l.src;
  drag={...d,kind:'mask',base:l.mask,ink:cn(w,h)};l.mask=cn(w,h);maskStroke(p,true)
 }

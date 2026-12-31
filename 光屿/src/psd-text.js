@@ -48,76 +48,107 @@ function psdTextControls(data) {
   };
 }
 
-// Re-render only when a cached channel is absent or the user changes the
-// actual text. Honor point alignment, per-run tracking and affine transforms.
-function psdRenderPoint(data) {
-  const [a,b,c,d,tx,ty] = data.transform;
-  const t = data.text.replace(/\u0003/g, '\n');
-  if (t.length > 16384) throw Error('文字过长，请缩短内容');
-  const canvas = cn(1,1), g = ctx(canvas), lines = [[]];
-  let start = 0;
-  function segment(end, style) {
-    const parts = t.slice(start, end).split('\n');
-    for (const [i,value] of parts.entries()) {
-      if (i) lines.push([]);
-      if (value) lines.at(-1).push({ value, style });
+// The canvas, text caret and range highlight share a baseline and the same
+// run measurements. Keep positions in type space until the final transform.
+function measurePointText(data) {
+  const t = data.text.replace(/[\r\u0003]/g,'\n');
+  if(t.length>16384)throw Error('文字过长，请缩短内容');
+  const lines=[{start:0,runs:[]}],g=ctx(cn(1,1));
+  let pos=0;
+  function segment(end,style){
+    for(const [i,value] of t.slice(pos,end).split('\n').entries()){
+      if(i)lines.push({start:++pos,runs:[]});
+      const line=lines.at(-1);
+      line.style??=style;
+      if(value)line.runs.push({start:pos,value,style});
+      pos+=value.length;
     }
-    start = end;
   }
-  for (const run of data.styleRuns || []) {
-    if (start >= t.length) break;
-    if (run.length > 0) segment(start + run.length, { ...data.style, ...run.style });
+  for(const run of data.styleRuns||[]){
+    if(pos>=t.length)break;
+    if(run.length>0)segment(pos+run.length,{...data.style,...run.style})
   }
-  if (start < t.length) segment(t.length, data.style || {});
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, base = 0;
-  function include(x,y) {
-    const u = a*x + c*y + tx, v = b*x + d*y + ty;
-    x0 = Math.min(x0,u); y0 = Math.min(y0,v);
-    x1 = Math.max(x1,u); y1 = Math.max(y1,v);
-  }
-  for (const [index,line] of lines.entries()) {
-    const paragraph = { ...data.paragraphStyle, ...data.paragraphStyleRuns?.[index]?.style };
-    const align = paragraph.justification === 'right' ? 1 : paragraph.justification === 'center' ? .5 : 0;
-    let advance = 0;
-    for (const r of line) {
-      const s = r.style, size = clamp(s.fontSize || 12, .1, 12000);
-      const face = String(s.font?.name || 'Arial').replace(/["\\\x00-\x1f]/g, '');
-      // PSD uses PostScript names, but CoreText and Canvas use family names.
+  if(pos<t.length)segment(t.length,data.style||{});
+  let base=0,paragraphEnd=0,paragraphIndex=0;
+  for(const [index,line] of lines.entries()){
+    line.end=(lines[index+1]?.start??(t.length+1))-1;
+    // Soft returns advance a line but can stay inside one PSD paragraph.
+    const paragraphs=data.paragraphStyleRuns;
+    while(paragraphIndex+1<paragraphs?.length &&
+      line.start>=paragraphEnd+paragraphs[paragraphIndex].length)
+      paragraphEnd+=paragraphs[paragraphIndex++].length;
+    const paragraph={...data.paragraphStyle,...paragraphs?.[paragraphIndex]?.style};
+    const align=paragraph.justification==='right'?1:paragraph.justification==='center'?.5:0;
+    const fallback=line.style||data.style||{};
+    let advance=0,leading=0,asc=0,desc=0;
+    for(const r of line.runs){
+      const s=r.style, size=clamp(s.fontSize||12,.1,12000);
+      const face=String(s.font?.name||'Arial').replace(/["\\\x00-\x1f]/g,'');
       const local=psdLocalFaces.get(face);
-      const family = local?.family || ({ PingFangSC: 'PingFang SC', STSongti: 'Songti SC',
-        NotoSansSC: 'Noto Sans SC', ArialMT: 'Arial' })[face.split('-')[0]] || face.split('-')[0];
-      const weight = s.fauxBold || /bold|black|heavy/i.test(local?.full||face) ? 700 : 400;
-      g.font = (s.fauxItalic ? 'italic ' : '') + weight + ' ' + size + 'px "' + face + '","' + family + '",sans-serif';
-      r.font = g.font;
-      r.spacing = (s.tracking || 0) * size / 1000;
-      g.letterSpacing = r.spacing + 'px';
-      r.sx = s.horizontalScale || 1; r.sy = s.verticalScale || 1;
-      r.x = advance; r.y = base - (s.baselineShift || 0);
-      r.m = g.measureText(r.value);
-      advance += r.m.width * r.sx;
+      const family=local?.family||({PingFangSC:'PingFang SC',STSongti:'Songti SC',
+        NotoSansSC:'Noto Sans SC',ArialMT:'Arial'})[face.split('-')[0]]||face.split('-')[0];
+      const weight=s.fauxBold||/bold|black|heavy/i.test(local?.full||face)?700:400;
+      g.font=(s.fauxItalic?'italic ':'')+weight+' '+size+'px "'+face+'","'+family+'",sans-serif';
+      r.font=g.font;r.spacing=(s.tracking||0)*size/1000;
+      g.letterSpacing=r.spacing+'px';
+      r.sx=s.horizontalScale||1;r.sy=s.verticalScale||1;
+      r.x=advance;r.y=base-(s.baselineShift||0);
+      r.m=g.measureText(r.value);advance+=r.m.width*r.sx;
+      leading=Math.max(leading,s.leading&&!s.autoLeading?s.leading:size*r.sy*(paragraph.autoLeading||1.2));
+      asc=Math.max(asc,Math.max(.8*size,r.m.actualBoundingBoxAscent)*r.sy+base-r.y);
+      desc=Math.max(desc,Math.max(.2*size,r.m.actualBoundingBoxDescent)*r.sy+r.y-base);
     }
-    for (const r of line) {
-      r.x -= align * (advance - line.at(-1).spacing);
-      for (const dx of [-r.m.actualBoundingBoxLeft, r.m.actualBoundingBoxRight])
-        for (const dy of [-r.m.actualBoundingBoxAscent, r.m.actualBoundingBoxDescent])
-          include(r.x + dx*r.sx, r.y + dy*r.sy);
+    const last=line.runs.at(-1),size=fallback.fontSize||12;
+    const left=-align*(advance-(last?last.spacing*last.sx:0));
+    // Explicit leading is the baseline distance from the previous line.
+    // With automatic leading keep room for a larger preceding line too.
+    const step=leading||(fallback.leading&&!fallback.autoLeading?fallback.leading:size*(paragraph.autoLeading||1.2));
+    const manual=line.runs.length?line.runs.some(r=>r.style.leading&&!r.style.autoLeading):
+      fallback.leading&&!fallback.autoLeading;
+    if(index){
+      const prev=lines[index-1];
+      const delta=manual?step:Math.max(step,prev.bottom-base+asc);
+      base+=delta;
+      for(const r of line.runs)r.y+=delta
     }
-    const s = line[0]?.style || data.style || {};
-    base += s.leading && !s.autoLeading ? s.leading : (s.fontSize || 12) * (paragraph.autoLeading || 1.2);
+    for(const r of line.runs)r.x+=left;
+    Object.assign(line,{base,left,right:left+advance,top:base-(asc||size*.8),bottom:base+(desc||size*.2)});
   }
-  const left = Math.floor(x0) - 1, top = Math.floor(y0) - 1;
-  const w = Math.ceil(x1) - left + 1, h = Math.ceil(y1) - top + 1;
-  if (!validSize(w,h)) throw Error('文字图层过大或内容为空，请检查文字和字号');
-  canvas.width = w; canvas.height = h;
-  const transform = [a,b,c,d,tx-left,ty-top];
-  for (const line of lines) for (const r of line) {
+  return lines
+}
+function psdRenderPoint(data) {
+  const [a,b,c,d,tx,ty]=data.transform,lines=measurePointText(data);
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  function include(x,y){
+    const u=a*x+c*y+tx,v=b*x+d*y+ty;
+    x0=Math.min(x0,u); y0=Math.min(y0,v);
+    x1=Math.max(x1,u); y1=Math.max(y1,v)
+  }
+  for(const line of lines)for(const r of line.runs){
+    for(const dx of [-r.m.actualBoundingBoxLeft,r.m.actualBoundingBoxRight])
+      for(const dy of [-r.m.actualBoundingBoxAscent,r.m.actualBoundingBoxDescent])
+        include(r.x+dx*r.sx,r.y+dy*r.sy);
+    r.rules=[];
+    const size=r.style.fontSize||12;
+    if(r.style.underline)r.rules.push(size*.1);
+    if(r.style.strikethrough)r.rules.push(-size*.3);
+    for(const y of r.rules)for(const x of [0,r.m.width])
+      for(const dy of [0,Math.max(1,size*.06)])include(r.x+x*r.sx,r.y+(y+dy)*r.sy)
+  }
+  const left=Math.floor(x0)-1,top=Math.floor(y0)-1;
+  const w=Math.ceil(x1)-left+1,h=Math.ceil(y1)-top+1;
+  if(!validSize(w,h))throw Error('文字图层过大或内容为空，请检查文字和字号');
+  const canvas=cn(w,h),g=ctx(canvas);
+  const transform=[a,b,c,d,tx-left,ty-top];
+  for(const line of lines)for(const r of line.runs){
     g.setTransform(...transform);
-    g.translate(r.x,r.y); g.scale(r.sx,r.sy);
-    g.font = r.font; g.letterSpacing = r.spacing + 'px';
-    g.fillStyle = psdTextColor(r.style.fillColor);
+    g.translate(r.x,r.y);g.scale(r.sx,r.sy);
+    g.font=r.font;g.letterSpacing=r.spacing+'px';
+    g.fillStyle=psdTextColor(r.style.fillColor);
     g.fillText(r.value,0,0);
+    for(const y of r.rules)g.fillRect(0,y,r.m.width,Math.max(1,(r.style.fontSize||12)*.06))
   }
-  return { src: canvas, left, top, psdText: { ...data, transform } };
+  return {src:canvas,left,top,psdText:{...data,transform}}
 }
 
 function psdReadText(item, src, warnings) {
@@ -196,10 +227,9 @@ function psdTextRanges(source, value, caret) {
 
 function psdEditText(l, text, ranges) {
   const old = l?.psdText;
-  if (!old || old.orientation === 'vertical' || old.shapeType === 'box' ||
-      old.textOnPath || (old.warp?.style && old.warp.style !== 'none')) return null;
+  if (!editablePointType(old)) return null;
   const next = psdTextStyle(text), changes = {};
-  const [a,b,c,d,tx,ty] = old.transform;
+  const [a,b,c,d] = old.transform;
   const oldStyle = { ...old.style, ...old.styleRuns?.[0]?.style };
   if (text.font !== l.text.font || text.bold !== l.text.bold) {
     changes.font = next.font; changes.fauxBold = next.fauxBold;
@@ -214,7 +244,12 @@ function psdEditText(l, text, ranges) {
   const updated = { ...old, text: mapped.text, style: { ...old.style, ...changes },
     styleRuns: mapped.styleRuns?.map(r => ({ ...r, style: { ...r.style, ...changes } })),
     paragraphStyleRuns: mapped.paragraphStyleRuns, bounds: undefined, boundingBox: undefined };
-  const anchor = fromLocal(l).transformPoint({ x: tx, y: ty });
+  return layoutTypeLayer(l,updated,text);
+}
+
+function layoutTypeLayer(l,updated,text){
+  const [,,,,tx,ty]=updated.transform;
+  const anchor=fromLocal(l).transformPoint({x:tx,y:ty});
   const { src, psdText } = psdRenderPoint(updated);
   const [sx,sy] = [src.width / l.src.width, src.height / l.src.height];
   const w = Math.max(1,round(l.w * (l.q % 2 ? sy : sx)));
@@ -237,17 +272,7 @@ function psdWriteText(l, item, warnings) {
     warnings.add('竖排或路径文字将导出为像素图层，请用光屿项目保留原文字');
     return;
   }
-  if (!data) {
-    const t = l.text, g = ctx(cn(1,1));
-    g.font = (t.bold ? 700 : 400) + ' ' + t.size + 'px "' + t.font + '",sans-serif';
-    g.textBaseline = 'middle';
-    const baseline = g.measureText(t.value.split('\n')[0] || 'Hg').alphabeticBaseline;
-    // textLayer() centers the first line at 0.53 * line height.
-    const y = .53 * 1.3 * t.size - (Number.isFinite(baseline) ? baseline : -.35 * t.size);
-    data = { text: t.value, shapeType: 'point', antiAlias: 'smooth',
-      transform: [1,0,0,1,l.src.width/2,y], paragraphStyle: { justification: 'center' },
-      style: { ...psdTextStyle(t), autoLeading: false, leading: t.size * 1.3 } };
-  }
+  if (!data) data=initialTypeData(l);
   const m = fromLocal({ ...l, x:item.left, y:item.top }).multiply(new DOMMatrix(data.transform));
   item.text = { ...data, style:psdExportStyle(data.style),
     styleRuns:data.styleRuns?.map(r=>({...r,style:psdExportStyle(r.style)})), transform: [m.a,m.b,m.c,m.d,m.e,m.f] };

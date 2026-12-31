@@ -63,6 +63,61 @@ func runSmokeTests(_ app:Editor) {
     }
     Task { @MainActor in
        do {
+         if let phase=ProcessInfo.processInfo.environment["GY_RECOVERY_TEST"] {
+             if phase=="write" {
+                 print(try await check("""
+                 window.confirm=()=>true;window.alert=s=>{throw Error(s)};
+                 const families=await callMac('fontFamilies');
+                 const face=await callMac('fontFaceForFamily',{family:'Helvetica',bold:true});
+                 if(!families.length||!face?.name)throw Error('font resolution');
+                 const l=layer(cn(64,48),'第一版');
+                 ctx(l.src).fillRect(3,2,45,40);
+                 start({name:'自动恢复测试',w:64,h:48,layers:[l]});
+                 commit('修改');const t=Date.now();
+                 while(!recoverySession.time&&Date.now()-t<8000)await delayPaint();
+                 if(!recoverySession.time||!dirty)throw Error(recoverySession.error||'checkpoint timer');
+                 if(!await smartAction('smartConvert')||!await smartAction('smartEdit'))throw Error('smart edit');
+                 action('add');cur().name='未应用图层';commit('修改草稿');
+                 if(!await recoveryFlush())throw Error(recoverySession.error||'smart checkpoint');
+                 const {items}=await recoveryStorage('List');
+                 if(items.length!==2||!items[0].title.includes('草稿'))throw Error('rotation or header');
+                 let rejected=false;
+                 try{await recoveryStorage('Delete',{id:'../outside'})}catch{rejected=true}
+                 if(!rejected)throw Error('unsafe identifier');
+                 return ['NATIVE RECOVERY WRITE PASS',face.name,items.map(i=>i.title)];
+                 """))
+                 guard app.window.isDocumentEdited else {fatalError("autosave cleared dirty flag")}
+             } else {
+                 print(try await check("""
+                 window.confirm=()=>true;window.alert=s=>{throw Error(s)};
+                 const t=Date.now();
+                 while(!document.querySelector('#recoveryCenter')&&Date.now()-t<4000)await delayPaint();
+                 if(document.querySelectorAll('[data-restore]').length!==2)throw Error('missing startup copies');
+                 document.querySelector('[data-restore]').click();
+                 while(busy&&Date.now()-t<9000)await delayPaint();
+                 if(!dirty||!smartActive()||doc.layers.length!==2||cur().name!=='未应用图层')
+                   throw Error('missing nested draft');
+                 if(!await smartAction('smartApply')||!smartLayer(cur())||doc.name!=='自动恢复测试')
+                   throw Error('parent not restored');
+                 if(!await save()||dirty||(await recoveryStorage('List')).items.length)throw Error('save and cleanup');
+                 const label=textLayer({value:'ABCD',size:14,font:'Arial',spacing:0,color:'#ffffff'},32,24);
+                 insert(label,'文字');startInline(label);
+                 inlineEdit.field.setSelectionRange(1,3);
+                 const size=document.querySelector('#typeSize');
+                 size.value=20;size.dispatchEvent(new Event('input',{bubbles:true}));
+                 if(!finishInline(true))throw Error('type range');
+                 insert(layer(cn(64,48),'Levels',0,0,{psdAdjustment:{type:'levels',channels:[
+                   {shadowInput:15,highlightInput:235,midtoneInput:1.12,shadowOutput:0,highlightOutput:255}
+                 ]},mask:whiteCanvas(64,48)}),'色阶');
+                 const file=await exportPSD(doc);
+                 if(!await download(file.blob,'Compatibility.psd'))throw Error('Adobe fixture');
+                 await save();
+                 return 'NATIVE RECOVERY RESTART PASS'
+                 """))
+             }
+             // Stop without AppKit's graceful close / discard path.
+             fflush(stdout);exit(0)
+         }
          print(try await check("return [document.body.className,doc.w,doc.h,cur().name,doc.layers.length,typeof agPsd,cn(5,5).toDataURL('image/webp').slice(0,22)]"))
          try await snap("home")
          try await layerMenuTest()

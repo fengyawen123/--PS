@@ -25,7 +25,10 @@ function layerTree(layers) {
 function clippingRuns(nodes) {
   const runs=[];
   for (const node of nodes) {
-    if (runs.length && (node.layer?.psdClipping || node.folder?.clipping))
+    // An adjustment cannot supply a pixel silhouette. In malformed or
+    // reordered stacks, display the following layer instead of losing it.
+    if (runs.length && !runs.at(-1).base.layer?.psdAdjustment &&
+        (node.layer?.psdClipping || node.folder?.clipping))
       runs.at(-1).clips.push(node);
     else runs.push({base:node,clips:[]});
   }
@@ -89,6 +92,7 @@ function paintStack(g,b) {
   function drawNode(context,{folder:f,children,layer:l},clips,mode) {
     if (l) {
       if (!l.visible || !l.alpha) return;
+      if (l.psdAdjustment&&!l.psdChanged) return paintPsdAdjustment(context,l);
       if (!clips.length) return paint(context,l,false,mode);
       // Work in the base's local coordinates, before its opacity, blend mode
       // and effects. A shadow outside the base must never become a stencil.
@@ -123,17 +127,20 @@ function paintStack(g,b) {
 }
 
 function toggleClipping(l) {
-  if (!writable(l)) return;
+  if (!writable(l,true)) return;
   if (!l.psdClipping) {
     let siblings=layerTree(doc.layers);
     for (const f of l.groups||[]) siblings=siblings.find(n=>n.folder===f).children;
-    if (siblings.findIndex(n=>n.layer===l)<1) return toast('请先在同一组内的下方放置基底图层');
+    const i=siblings.findIndex(n=>n.layer===l);
+    if (i<1||clippingRuns(siblings.slice(0,i)).at(-1).base.layer?.psdAdjustment)
+      return toast('请先在同一组内的下方放置可供剪贴的内容图层');
   }
   l.psdClipping=!l.psdClipping;
   commit(l.psdClipping?'建立剪贴蒙版':'释放剪贴蒙版');
 }
 
 function mergePair(below,l) {
+  if(l.psdAdjustment||below.psdAdjustment)return toast('调整图层请保留为独立图层，或合并整张画板');
   const clipped=l.psdClipping||below.psdClipping;
   if (clipped && l.groups?.at(-1)!==below.groups?.at(-1))
     return toast('请先释放剪贴蒙版，再跨组合并');
@@ -206,7 +213,15 @@ function renderLayerTree(list,nodes,renderLeaf,depth=0) {
       row.style.setProperty('--depth',Math.min(5,depth));
       if (node.layer.groups?.some(f=>!f.visible))row.classList.add('muted');
       const s=node.layer.psdSpecial;
-      if (s&&!node.layer.psdChanged) {
+      if(node.layer.psdAdjustment&&!node.layer.psdChanged){
+        const a=node.layer.psdAdjustment, t=row.querySelector('.picture');
+        const title=psdAdjustmentNames.get(a.type)||a.type;
+        t.innerHTML=icon('Contrast',18);
+        t.title='调整图层 · '+title;
+        const flag=document.createElement('small');
+        flag.className='kind';flag.textContent=psdAdjustmentNames.has(a.type)?'调整':'仅保留参数';
+        flag.title=psdAdjustmentNote(a)||t.title;row.querySelector('.lname').after(flag);
+      }else if (s&&!node.layer.psdChanged) {
         const label=s.placedLayer?'智能对象':s.vectorFill||s.vectorStroke?'形状':'矢量蒙版';
         const flag=document.createElement('small');
         flag.className='kind';flag.textContent=label;

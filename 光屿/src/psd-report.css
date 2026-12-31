@@ -1,0 +1,12 @@
+dialog:has(.psdReport){width:min(540px,94vw)}
+.psdReport{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere;user-select:text}
+.psdReport strong,.psdIssue button{color:var(--accent)}
+.psdIssue{display:flex;align-items:center;gap:12px;justify-content:space-between;border-top:1px solid var(--border);padding-top:12px}
+.psdIssue b{display:block;margin-bottom:2px;font-weight:600}
+.psdIssue button{flex:none;border:1px solid var(--border);height:27px}
+.psdReport small{color:var(--sub);font-size:12px}
+.psdAdjustment{display:grid;gap:9px}
+.psdAdjustment>.control{grid-template-columns:1fr 66px}
+.psdAdjustment>label{justify-content:space-between}
+.psdAdjustment select{width:48%}
+.psdAdjustment small{font-size:12px;color:var(--sub);line-height:1.65}

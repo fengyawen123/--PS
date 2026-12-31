@@ -3,16 +3,19 @@ const host=window.webkit?.messageHandlers?.desktop;
 let busy=false, lastState;
 const callMac=(op,args={})=>host.postMessage({op,...args});
 function syncWindow(){
+ recoveryStatus();
  if(!host||!doc)return;
- const state=JSON.stringify([doc.name,dirty||penHasDraft()]);
+ const edited=dirty||penHasDraft()||smartActive(),recoveryID=recoverySession?.id||'';
+ const parentName=smartSession?.doc.name??null;
+ const state=JSON.stringify([doc.name,edited,recoveryID,parentName]);
  if(state!==lastState){
-  lastState=state;callMac('state',{title:doc.name,dirty:dirty||penHasDraft()}).catch(console.error)
+  lastState=state;callMac('state',{title:doc.name,dirty:edited,recoveryID,parentName}).catch(console.error)
  }
 }
 function desktopReady(){
- if(!host)return;
+ if(!host)return showRecovery(true);
  document.body.classList.add('mac');
- callMac('ready',{menus:Object.entries(menus).map(([title,items])=>({title,items}))}).catch(e=>alert(e.message))
+ callMac('ready',{menus:Object.entries(menus).map(([title,items])=>({title,items}))}).then(launch=>showRecovery(true,launch)).catch(e=>alert(e.message))
 }
 function desktopCommand(key){
  if(busy||drag)return;
@@ -38,15 +41,19 @@ async function download(blob,name){
  if(host)return await callMac('save',{data:await blobData(blob),name:name.replace(/[\/:]/g,'_')});
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);return true
 }
-async function save(){
+async function save(closing=false){
  if(busy||drag||modal.open||!finishInline(true))return false;
  if(penDrawing()&&!penFinish(false))return false;
+ if(smartActive()){
+  const applied=await smartAction('smartApply');
+  if(!closing||!applied||smartActive())return false
+ }
  try{
   progress('正在保存全部画板…');await delayPaint();
   const project=encodeProject();
   const blob=new Blob([JSON.stringify(project)],{type:'application/octet-stream'});
   const saved=await download(blob,doc.name+'.gy');
-  if(saved){dirty=false;syncWindow();toast(host?'已保存分层项目':'已请求下载分层项目')}
+  if(saved){dirty=false;await recoveryBegin();syncWindow();toast(host?'已保存分层项目':'已请求下载分层项目')}
   return saved
  }catch(e){alert('保存失败 · '+e.message);return false}
  finally{progress()}
@@ -60,8 +67,8 @@ async function receiveDesktopFile(f,place=false){
 async function openDesktop(place){
  try{await receiveDesktopFile(await callMac('open'),place)}catch(e){alert('打开失败 · '+e.message)}
 }
-function psdInfo(warnings){
- if(warnings.length)dialog('PSD 兼容性说明',warnings.map(s=>'<p>'+esc(s)+'</p>').join(''),null,'知道了')
+function psdInfo(warnings,report){
+ if(warnings.length)showPsdReport(report,warnings)
 }
 async function readPSD(file,place){
  if(!place&&!replaceOK())return;
@@ -85,14 +92,14 @@ async function readPSD(file,place){
    doc.layers.splice(i+1,0,...ls);id=result.doc.last;
    leaveMask();setTool('move');commit('导入 PSD 图层')
   }else openWorkspace(result.boards,result.active);
-  psdInfo(result.warnings)
+  psdInfo(result.warnings,result.report)
  }finally{progress()}
 }
 async function writePSD(name=activeTitle(),workspace=false){
  try{
   progress(workspace?'正在编码全部画板和图层…':'正在编码 PSD 图层和蒙版…');await delayPaint();
-  const {blob,warnings}=workspace?await exportWorkspacePSD(boards):await exportPSD(doc);
-  if(warnings.length&&!confirm(warnings.join('\n')+'\n\n保留完整编辑能力请另存 .gy 项目。继续导出 PSD 副本？'))return;
+  const {blob,warnings,report}=workspace?await exportWorkspacePSD(boards):await exportPSD(doc);
+  if(warnings.length&&!await confirmPsdExport(report,warnings))return;
   if(await download(blob,name+'.psd'))toast(host?'已保存 PSD 副本':'已请求下载 PSD 副本')
  }catch(e){alert('无法导出 PSD · '+e.message)}
  finally{progress()}

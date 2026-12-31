@@ -6,12 +6,12 @@ const psdLimitMessage = 'PSD 文件不能超过 128 MiB，请减小图像或合�
 const psdSizeMessage = '单层或画布超限，最长边 12000 px，最多 2400 万像素';
 const psdLayerMessage = 'PSD 最多支持 500 个图层，图层与蒙版合计不超过 8000 万像素';
 
-function psdCheckHeader(buf) {
+function psdCheckHeader(buf,embedded=false) {
   if (buf.byteLength > psdMaxBytes) throw Error(psdLimitMessage);
   const h = new DataView(buf);
   if (buf.byteLength < 26 || h.getUint32(0) !== 0x38425053)
     throw Error('无法识别 PSD 文件，请检查文件格式');
-  if (h.getUint16(4) !== 1) throw Error('暂不支持 PSB，请另存为 PSD');
+  if (h.getUint16(4) !== 1 && !(embedded && h.getUint16(4)===2)) throw Error('暂不支持 PSB，请另存为 PSD');
   if (!validSize(h.getUint32(18), h.getUint32(14))) throw Error(psdSizeMessage);
   if (h.getUint16(22) !== 8 || h.getUint16(24) !== 3)
     throw Error('请先将 PSD 转换为 RGB 颜色、8 位/通道');
@@ -66,9 +66,9 @@ function psdFrame(item) {
   return {bx,by,w:right-bx,h:bottom-by};
 }
 
-async function importPSD(buf, name) {
-  psdCheckHeader(buf);
-  const warnings = new Set(), list = [];
+async function importPSD(buf, name, {embedded=false}={}) {
+  psdCheckHeader(buf,embedded);
+  const warnings = psdWarnings(), list = [];
   let file, pixelsUsed=0, records=0, composite, active=-1;
   try {
     file=agPsd.readPsd(buf,{
@@ -102,6 +102,7 @@ async function importPSD(buf, name) {
         hidden:!!root.hidden,opened:root.opened!==false};
       if (selected.includes(root.id)) active=list.length;
     }
+    warnings.at(b);
     let needsReference=false;
     const warn=s=>{warnings.add(s);needsReference=true};
     if (root&&(root.mask||root.effects||root.opacity<1||root.vectorMask))
@@ -111,6 +112,7 @@ async function importPSD(buf, name) {
       for(const item of nodes) {
         count();
         const label=String(item.name||'图层 '+records);
+        warnings.at(b,{name:label},groups);
         const opacity=(item.opacity??1)*(item.fillOpacity??1);
         const lock=!!(item.protected?.all||item.protected?.composite||item.protected?.position||item.transparencyProtected);
         if(selected.includes(item.id)) active=list.length;
@@ -134,10 +136,12 @@ async function importPSD(buf, name) {
           if(item.effects)f.effects=item.effects;
           if(item.clipping)f.clipping=true;
           if(item.blendClippendElements!=null)f.psdBlendClips=item.blendClippendElements;
+          warnings.identify(f.id,true);
           walk(item.children,[...groups,f]);
           continue;
         }
-        if(item.adjustment) warn('调整图层已保留供 PSD 回写，光屿暂不渲染其效果');
+        const note=psdAdjustmentNote(item.adjustment);
+        if(note)warn(note);
         if(needsEffectReference(item.effects)||item.smartFilters)
           warn('图层样式或智能滤镜在光屿中的显示可能与原稿不同');
         const width=item.right-item.left, height=item.bottom-item.top;
@@ -145,7 +149,7 @@ async function importPSD(buf, name) {
         checkMask(m);
         if(width&&height)checkBudget(width,height,m);
         let src;
-        try {src=agPsd.getLayerCanvas(item);}
+        try {if(!item.adjustment)src=agPsd.getLayerCanvas(item);}
         catch(e){warn('部分图层像素无法解码');}
         const props={alpha:Math.round(opacity*100),visible:!item.hidden,lock,
           mode:psdModeIn(item.blendMode||'normal',warnings)};
@@ -165,6 +169,16 @@ async function importPSD(buf, name) {
           const special=psdReadSpecial(file,item,src,warnings);
           src=special.src;props.psdSpecial=special.psdSpecial;
         }
+        if(item.adjustment){
+          // Adjustment records have no useful color channels. A cropped mask
+          // still needs a plane in board coordinates for edits and transforms.
+          dx=frame.bx-(item.left||0);dy=frame.by-(item.top||0);
+          if(m||item.vectorMask){
+            checkBudget(b.w,b.h,m);
+            src=cn(b.w,b.h);
+          }
+          if(props.psdSpecial)Object.assign(props.psdSpecial,{left:frame.bx,top:frame.by});
+        }
         if(!src){
           if(!item.adjustment&&(item.text||item.placedLayer||item.vectorFill||width*height))
             warn('部分图层缺少预览像素，已保留透明占位层');
@@ -175,16 +189,21 @@ async function importPSD(buf, name) {
         // Decode the mask in file coordinates first. Only the editable
         // layer origin changes when crossing into board-local coordinates.
         if(m){
-          try {Object.assign(props,psdMaskIn(item,m,src,warnings));}
+          try {
+            const anchor=item.adjustment?[frame.bx,frame.by]:[];
+            Object.assign(props,psdMaskIn(item,m,src,warnings,...anchor));
+          }
           catch(e){warn('部分蒙版无法解码，已保留原始图层像素');}
         }
         const l=layer(src,label,(item.left||0)+dx-frame.bx,(item.top||0)+dy-frame.by,props);
         if(l.psdSpecial)l.vector=editablePSDPath(l);
+        warnings.identify(l.id);
         b.layers.push(l);
         if(selected.includes(item.id))b.last=l.id;
       }
     }
     walk(items);
+    warnings.at(b);
     if(!root&&!b.layers.length || needsReference){
       if(composite===undefined){
         try{composite=agPsd.getCompositeCanvas(file)||null;}catch(e){composite=null;}
@@ -201,7 +220,7 @@ async function importPSD(buf, name) {
       }
     }
     if(!b.layers.length)b.layers.push(layer(cn(1,1),'空白图层'));
-    b.last??=b.layers.findLast(l=>layerVisible(l)&&!layerLocked(l)&&!l.groups?.some(f=>!f.opened))?.id
+    b.last??=b.layers.findLast(l=>!l.psdAdjustment&&layerVisible(l)&&!layerLocked(l)&&!l.groups?.some(f=>!f.opened))?.id
              ??b.layers.findLast(layerVisible)?.id??b.layers[0].id;
     if(loose){
       b.psdOutside=true;
@@ -213,7 +232,7 @@ async function importPSD(buf, name) {
   for(const a of artboards)readBoard(a,a.children);
   if(!artboards.length||outside.length)readBoard(null,outside,artboards.length>0);
   if(active<0)active=0;
-  return {doc:list[active],boards:list,active,warnings:[...warnings]};
+  return {doc:list[active],boards:list,active,warnings:[...warnings],report:warnings.report};
 }
 
 function psdLocalCanvas(l, mask) {
@@ -251,7 +270,8 @@ function writePSDFile(list,workspace) {
   const width=workspace?Math.max(...frames.map(b=>round(b.bx)+b.w))-x0:frames[0].w;
   const height=workspace?Math.max(...frames.map(b=>round(b.by)+b.h))-y0:frames[0].h;
   if(!validSize(width,height))throw Error(workspace?'整个 PSD 的范围过大，请缩小画板间距或使用批量导出。':psdSizeMessage);
-  const warnings=new Set();
+  const warnings=psdWarnings();
+  let currentBoard;
   let total=0, records=workspace?frames.length:0, nextID=0;
   for(const b of list){
     if(!validSize(b.w,b.h))throw Error(psdSizeMessage);
@@ -290,10 +310,10 @@ function writePSDFile(list,workspace) {
       return item;
     }
     const l=node.layer;
-    if(l.filter!=='none'||l.adj.some(Boolean)||l.levels)warnings.add('调色、色阶和滤镜将写入对应图层的像素');
-    if(l.mask&&(l.feather||(l.density??100)!==100))warnings.add('蒙版的浓度和羽化效果将写入蒙版像素');
+    warnings.at(currentBoard,l);
+    psdLayerWarnings(l,warnings);
     const top=y+round(l.y),left=x+round(l.x);
-    const item={id:++nextID,name:String(l.name),top,left,canvas:psdLocalCanvas(l,null),
+    const item={id:++nextID,name:String(l.name),top,left,canvas:l.psdAdjustment&&!l.psdChanged?undefined:psdLocalCanvas(l,null),
       opacity:clamp(l.alpha/100,0,1),hidden:!l.visible,
       blendMode:l.mode==='source-over'?'normal':l.mode.replaceAll('-',' ')};
     if(l.lock) {
@@ -311,6 +331,7 @@ function writePSDFile(list,workspace) {
     return item;
   }
   for(const b of list){
+    currentBoard=b;
     const isArtboard=workspace&&!b.psdOutside;
     const left=(isArtboard?round(b.bx):0)-x0,top=(isArtboard?round(b.by):0)-y0;
     const children=layerTree(b.layers.filter(l=>!l.psdReference||l.visible)).map(n=>writeNode(n,left,top));
@@ -335,5 +356,5 @@ function writePSDFile(list,workspace) {
     noBackground:true,compress:false,trimImageData:false,invalidateTextLayers:true
   });
   if(bytes.byteLength>psdMaxBytes)throw Error(psdLimitMessage);
-  return {blob:new Blob([bytes],{type:'image/vnd.adobe.photoshop'}),warnings:[...warnings]};
+  return {blob:new Blob([bytes],{type:'image/vnd.adobe.photoshop'}),warnings:[...warnings],report:warnings.report};
 }

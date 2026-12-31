@@ -117,7 +117,7 @@ function maskMenuItems(l,editable){
   ['view-mono','查看黑白蒙版','Contrast','',editable],
   ['maskToggle',l.maskDisabled?'启用图层蒙版':'停用图层蒙版',l.maskDisabled?'Eye':'EyeOff','',editable],
   ['maskInvert','反相蒙版','RefreshCcw','⌘I',editable],
-  ['maskApply','应用图层蒙版…','Check','',editable&&!l.maskDisabled],
+  ['maskApply','应用图层蒙版…','Check','',editable&&!l.maskDisabled&&!l.psdAdjustment],
   ['maskDelete','删除图层蒙版','Trash2','',editable]
  ]
 }
@@ -128,33 +128,39 @@ function contextMaskItems(l,editable){
 }
 function layerContext(e,l){
  const locked=layerLocked(l),visible=layerVisible(l)&&!doc.psdArtboard?.hidden;
- const editable=visible&&!locked&&!l.psdReference&&!l.psdAdjustment;
+ const canMask=visible&&!locked&&!l.psdReference,editable=canMask&&!l.psdAdjustment;
+ const smart=smartLayer(l)?[
+  ['smartEdit','编辑智能对象内容…','Pencil','',editable&&!smartActive()],
+  ['smartReplace','替换内容…','RefreshCcw','',editable],
+  ['smartIndependent','通过拷贝新建智能对象','Copy','',editable&&roomForLayers(1)],
+  ['smartExport','导出原始内容…','Download','',!!l.psdSpecial.asset?.data]
+ ]:editable?[['smartConvert','转换为智能对象','Layers']]:[];
  const j=doc.layers.indexOf(l),below=doc.layers[j-1],deps=clippingDependents(l);
  const parent=l.groups?.at(-1),sameGroup=below&&parent===below.groups?.at(-1);
  const name=l.name;
  const toggle=['eye',l.visible?'隐藏图层':'显示图层',l.visible?'EyeOff':'Eye'];
  const lock=['lock',l.lock?'解锁图层':'锁定图层',l.lock?'LockKeyholeOpen':'LockKeyhole','',!parent||!l.groups.some(f=>f.lock)];
- const png=['subjectPNG','快速导出为 PNG…','Download','',visible&&l.alpha>0&&!(l.mask&&l.maskDisabled)];
+ const png=['subjectPNG','快速导出为 PNG…','Download','',visible&&!l.psdAdjustment&&l.alpha>0&&!(l.mask&&l.maskDisabled)];
  const duplicate=['duplicate','复制图层','Copy',rect?'':'⌘J',deps!=='layer'&&!l.groups?.some(f=>f.lock)&&roomForLayers(1)];
  const transform=['transform','自由变换','Scaling','⌘T',editable];
  const edit=l.text?['edit','编辑文字','Type','',editable,()=>startInline(l)]:
   (l.vector||psdShapeColor(l))&&['edit',l.vector?.kind==='path'?'编辑路径':'编辑形状','PenNib','',editable];
  const label=rasterizeLabel(l);
  const raster=label&&['rasterize',label,'Image','',editable,()=>rasterizeLayer(l)];
- if(e.target.closest('.matte'))return showLayerMenu(e,'图层蒙版 · '+name,[maskMenuItems(l,editable)]);
+ if(e.target.closest('.matte'))return showLayerMenu(e,'图层蒙版 · '+name,[maskMenuItems(l,canMask)]);
  if(e.target.closest('[data-a=effects]'))return showLayerMenu(e,'图层效果 · '+name,[layerStyleItems(l,editable,true)]);
  if(e.target.closest('[data-a=eye],[data-a=lock]'))return showLayerMenu(e,name,[[toggle,lock]]);
  if(e.target.closest('.picture')&&!l.text)return showLayerMenu(e,'图层内容 · '+name,[
-  [edit,transform,duplicate,raster],contextMaskItems(l,editable),[png]
+  [edit,transform,duplicate,raster],smart,contextMaskItems(l,canMask),[png]
  ]);
  const canClip=l.psdClipping||(below&&(!parent||below.groups?.includes(parent)));
  showLayerMenu(e,name,[
   [edit,['effects','图层样式…','Fx','',editable],transform],
   [['renameLayer','重命名图层…','Pencil','',!locked,()=>renameLayer(l)],duplicate,
    boards.length>1&&['boardCopyLayer','复制到其他画板…','Boards','',roomForLayers(1)],png],
-  [['clipLayer',l.psdClipping?'释放剪贴蒙版':'建立剪贴蒙版','Layers','⌥⌘G',editable&&!!canClip],
-   ...contextMaskItems(l,editable),raster],
-  layerStyleItems(l,editable),
+  [['clipLayer',l.psdClipping?'释放剪贴蒙版':'建立剪贴蒙版','Layers','⌥⌘G',canMask&&!!canClip],
+   ...contextMaskItems(l,canMask),raster],
+  smart,layerStyleItems(l,editable),
   [['groupLayers','建立图层组','FolderOpen','⌘G',!groupingError([l])],
    ['merge','向下合并','ArrowDown','',editable&&deps!=='layer'&&!!sameGroup&&canPickLayer(below)&&(!below.psdClipping||!!l.psdClipping)]],
   [toggle,lock,['delete','删除图层','Trash2',rect?'':'⌫',!locked&&!deps&&remainingContent(l)]]

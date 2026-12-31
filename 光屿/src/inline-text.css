@@ -6,7 +6,7 @@
 .typeSettings>*{flex-shrink:0}
 .typeSettings label{gap:6px;white-space:nowrap}
 .typeSettings select{max-width:190px}
-.typeSettings input[type=number]{width:86px}
+.typeSettings input[type=number]{width:69px}
 .typeSettings input:invalid{border-color:#ff9494}
 .typeSettings input[type=color]{width:32px;box-shadow:0 0 0 1px #ffffff40;border-radius:5px}
 #typeNote{color:var(--sub);white-space:nowrap;font-size:11px}
@@ -25,4 +25,27 @@
 #box.picked{border-color:#73edcd;box-shadow:0 0 0 1px #102d2555}
 #box.picked em{width:8px;height:8px;border-radius:1px}
 #box.outlineOnly em{display:none}
-@media(max-width:1060px){#typeNote{display:none}.typeSettings input[type=number]{width:75px}}
+@media(max-width:1060px){#typeNote{display:none}}
+.typeSettings{gap:9px}
+.typeSettings #typeFont{width:155px}
+.typeSettings #typeAlign{width:88px}
+.typeFlags{display:flex;gap:2px}
+.typeToggle{position:relative;cursor:pointer}
+.typeToggle input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0;width:100%;height:100%}
+.typeToggle b{width:28px;height:28px;text-align:center;border-radius:5px;font:500 16px/28px Georgia,serif}
+.typeToggle:hover b{background:#ffffff0e}
+.typeToggle input:checked+b{background:#70e4c220;color:var(--accent)}
+.typeToggle input:focus-visible+b{outline:1px solid var(--accent)}
+#typeBold+b{font-weight:800}
+#typeItalic+b{font-style:italic}
+#typeUnderline+b{text-decoration:underline}
+#typeStrike+b{text-decoration:line-through}
+#typeSelection,#typeSelection span{position:absolute;pointer-events:none;transform-origin:0 0}
+#typeSelection{top:0;left:0;z-index:3}
+#typeSelection span{background:rgba(65,158,255,.45)}
+#typeSelection .typeCaret{background:var(--accent);box-shadow:0 0 1px #19332e;animation:blinkTypeCaret 1.15s step-end infinite}
+@keyframes blinkTypeCaret{50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#typeSelection .typeCaret{animation:none}}
+#inlineText.typeMeasured{caret-color:transparent}
+#inlineText.typeMeasured::selection{background:transparent}
+@media(max-width:1200px){.typeSettings #typeFont{width:125px}.typeSettings input[type=number]{width:62px}.typeSettings{gap:7px}}
