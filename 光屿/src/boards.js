@@ -6,6 +6,8 @@ const boardViews=new Map(), boardPreviews=new WeakMap();
 const activeBoardIndex=()=>boards.indexOf(doc);
 const boardFrame=b=>({x:b.bx+b.w/2,y:b.by+b.h/2});
 const activeTitle=()=>boards.length>1?doc.title:doc.name;
+const boardFileCommands=[['boardPNG','保存到本地…','PNG'],['boardExport','导出画板为…']];
+const boardFileName=b=>boardArchive.safeName(boards.length>1||b.psdArtboard?b.title:b.name,'画板');
 const boardTypes=[
  ['自定义',0,0],['手机 · 6.1 英寸',390,844],['手机 · 大屏',430,932],
  ['手机海报 · 9∶16',1080,1920],['方形社媒图',1080,1080],['竖版海报 · 4∶5',1080,1350],
@@ -55,6 +57,9 @@ function restoreSnapshot(n){
  if(keepMask&&cur().mask&&oldTab!=='history')maskFocus(cur(),oldView);
  else{
   tool=oldTab!=='history'&&(edited.boardTool||oldTool==='artboard')?'artboard':'move';
+  if(oldTool==='direct'&&tool==='move'&&!selectionIds){
+   tool='direct';pickedId=canPickLayer(cur())?id:null;penState.anchor=null
+  }
   if(oldTab==='history')tab='history';
   render()
  }
@@ -252,8 +257,21 @@ function copyBetweenBoards(){
   activateBoard(b,true,false);commit('跨画板复制图层')
  },'复制')
 }
-function boardAction(k,el){
+// Resolve the clicked board once. A right click, export or cancelled save
+// must not clear the selection or change the active board.
+function boardContextAction(b,key,mode=tool){
+ if(busy||drag||modal.open||closingDocuments||openingFiles||!boards.includes(b))return;
+ if(boardFileCommands.some(([command])=>command===key))return boardAction(key,null,b);
+ if(b!==doc||mode==='artboard'&&tool!=='artboard'){
+  activateBoard(b,!boardInSight(b),mode==='artboard');
+  if(mode==='direct')setTool('direct')
+ }
+ action(key)
+}
+function boardAction(k,el,target=doc){
  switch(k){
+ case 'boardPNG':return exportBoardPixels(target,{name:boardFileName(target),format:'png',quality:100});
+ case 'boardExport':return exportImage(target);
  case 'boardMode':setTool('artboard');break;
  case 'boardNew':boardDialog(true);break;
  case 'boardSettings':boardDialog(false);break;
@@ -271,7 +289,7 @@ function boardAction(k,el){
  case 'boardFit':fitBoards();break;
  case 'boardCopyLayer':copyBetweenBoards();break;
  case 'boardBatch':batchDialog();break;
- case 'boardSample':if(replaceOK())openWorkspace(exampleBoards(sample),0,120,'artboard');break;
+ case 'boardSample':newDocument(()=>openWorkspace(exampleBoards(sample),0,120,'artboard'));break;
  case 'boardMore':popup(menus.画板,el);break
  }
 }
@@ -374,6 +392,12 @@ function boardValueChanged(el){
  if(!boardInSight(doc))fitBoards()
 }
 function boardEvents(){
+ $('#boardToolPane').addEventListener('contextmenu',e=>{
+  const row=e.target.closest('.boardEntry');
+  if(!row||busy||drag||inlineEdit||modal.open)return;
+  const b=boards.find(b=>b.bid===+row.dataset.boardId);
+  if(b)boardContext(e,b,row)
+ });
  $('#boardToolPane').addEventListener('click',e=>{
   const row=e.target.closest('.boardEntry');if(!row||drag||busy)return;
   const b=boards.find(x=>x.bid===+row.dataset.boardId);
@@ -393,18 +417,21 @@ function boardEvents(){
   const b=overBoard(e);
   if(!b||drag||busy)return;
   e.preventDefault();
-  if(tool==='move'&&!e.target.closest('.boardCap')){
-   if(b!==doc)activateBoard(b);
-   const layers=hitLayers(gridPoint(pointerPoint(e),Math.floor));
+  const mode=(tool==='move'||tool==='direct')&&!e.target.closest('.boardCap')?tool:'artboard';
+  if(mode!=='artboard'){
+   const area=stage.getBoundingClientRect(),frame=screenBoard(b);
+   const left=area.left+frame.x,top=area.top+frame.y;
+   const r={left,top,right:left+frame.w,bottom:top+frame.h};
+   const p=b===doc?pointerPoint(e):{x:(e.clientX-left)/zoom,y:(e.clientY-top)/zoom};
+   const layers=hitLayers(gridPoint(p,Math.floor),b);
    if(layers.length){
     const choices=layers.map(l=>{
      const path=l.groups?.map(f=>f.name).join(' / ');
      return ['pickLayer-'+l.id,esc(l.name.slice(0,100))+(path?'<small>'+esc(path)+'</small>':''),l===cur()?'✓':'']
     });
-    popup([...choices,[],['boardMode','画板工具','A']],stage);
+    popup([...choices,[],...boardFileCommands,['boardMode','画板工具','A']],stage);
     const preview=document.createElement('div');
     preview.className='pickPreview';
-    const r=board.getBoundingClientRect(),area=stage.getBoundingClientRect();
     menu.querySelectorAll('[data-a^=pickLayer-]').forEach((button,i)=>{
      const l=layers[i];
      button.title=[...(l.groups||[]).map(f=>f.name),l.name].join(' / ');
@@ -418,8 +445,12 @@ function boardEvents(){
      button.onmouseleave=button.onblur=()=>preview.remove()
     })
    }else popup(menus.画板,stage)
-  }else{
-   activateBoard(b,false,true);popup(menus.画板,stage)
+  }else popup(menus.画板,stage);
+  for(const button of menu.querySelectorAll('button[data-a]')){
+   button.onclick=event=>{
+    event.stopPropagation();closePopup();
+    boardContextAction(b,button.dataset.a,mode)
+   }
   }
   menu.style.left=Math.max(0,Math.min(innerWidth-menu.offsetWidth-5,e.clientX))+'px';
   menu.style.top=Math.max(0,Math.min(innerHeight-menu.offsetHeight-5,e.clientY))+'px'

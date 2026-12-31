@@ -112,7 +112,7 @@ const boardArchive = (() => {
     end.setUint32(16, offset, true);
     return new Blob([...entries, ...directory, end.buffer], { type: 'application/zip' });
   }
-  return { build, safeName };
+  return { build, safeName, encode };
 })();
 
 async function makeBoardZip(items, format = 'png', quality = .93, onProgress, report = []) {

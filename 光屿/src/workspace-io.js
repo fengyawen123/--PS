@@ -25,22 +25,34 @@ function encodeProject(cache,workspace){
    return {...l,groups:l.groups?.map(storeGroup),fxPatterns:packEffectPatterns(l,psdAssets),psdSpecial:psdPackSpecial(l.psdSpecial,psdAssets),src:storeImage(l.src),mask:l.mask?storeImage(l.mask):undefined}
   })
  }));
- return {format:'guangyu-2',name:current.name,active:stack.indexOf(current),gap:workspace?.boardGap??boardGap,boards:list,images,psdAssets}
+ return {format:'guangyu-2',nativePathEngine:pathTypeEngine(stack),name:current.name,active:stack.indexOf(current),gap:workspace?.boardGap??boardGap,boards:list,images,psdAssets}
 }
-async function restore(file){
- const p=JSON.parse(await file.text()),parent=await decodeProject(p);
- let child;
- if(p.smartDraft){
-  const active=parent.boards[parent.active];
-  if(!smartLayer(active.layers.find(l=>l.id===active.last)))throw Error('智能对象草稿缺少父图层');
-  child=await decodeProject(p.smartDraft)
+async function restore(file,install=fn=>fn()){
+ // Validate descendants before touching the current project. Restoring
+ // older one-level drafts (which had no draftChanged flag) is supported.
+ const stack=[];
+ for(let data=JSON.parse(await file.text());data;data=data.smartDraft){
+  const entry=await decodeProject(data);
+  if(data.smartDraft){
+   const board=entry.boards[entry.active];
+   const target=board.layers.find(l=>l.id===board.last);
+   if(!smartLayer(target)||!target.psdSpecial.asset?.data)throw Error('智能对象草稿缺少父图层或嵌入内容')
+  }
+  stack.push({...entry,recovered:data.draftChanged!==false})
  }
- openWorkspace(parent.boards,parent.active,parent.gap);
- if(child){
-  dirty=true;
-  smartEnter(cur(),{...child,recovered:true});
-  dirty=true;syncWindow()
- }
+ if(!stack.length)throw Error('项目数据无效');
+ install(()=>{
+  const [root,...children]=stack;
+  openWorkspace(root.boards,root.active,root.gap);
+  if(children.length){
+   dirty=true;
+   for(const child of children){
+    smartEnter(cur(),child);
+    dirty=child.recovered
+   }
+   syncWindow()
+  }
+ })
 }
 async function decodeProject(p){
  const legacy=p.format==='guangyu-1',list=legacy?[p]:p.boards;
@@ -98,6 +110,7 @@ async function decodeProject(p){
   }
   loaded.push({name:String(p.name||'未命名'),title:legacy?'画板 1':String(b.title||'画板 '+(i+1)),bx:legacy?0:b.bx,by:legacy?0:b.by,w:b.w,h:b.h,layers:ls,last:selected,psdResources:b.psdResources,psdArtboard:b.psdArtboard,psdOutside:b.psdOutside})
  }
+ if(p.nativePathEngine)rememberPathEngine({engineData:p.nativePathEngine},loaded);
  await psdMatchFonts(loaded.flatMap(b=>b.layers));
  return {boards:loaded,active:!legacy&&Number.isInteger(p.active)&&loaded[p.active]?p.active:0,gap:Number.isFinite(p.gap)?clamp(p.gap,0,12000):120}
 }

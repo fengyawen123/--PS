@@ -6,7 +6,7 @@ function closePopup(){
  menu.removeAttribute('data-layer-menu');
  menu.removeAttribute('role');menu.removeAttribute('aria-label');
  menu.removeAttribute('tabindex');menu.replaceChildren();
- $('#rows .contextTarget')?.classList.remove('contextTarget')
+ $('#side .contextTarget')?.classList.remove('contextTarget')
 }
 function contextPosition(e){
  const pad=7,w=menu.offsetWidth,h=menu.offsetHeight;
@@ -130,8 +130,10 @@ function layerContext(e,l){
  const locked=layerLocked(l),visible=layerVisible(l)&&!doc.psdArtboard?.hidden;
  const canMask=visible&&!locked&&!l.psdReference,editable=canMask&&!l.psdAdjustment;
  const smart=smartLayer(l)?[
-  ['smartEdit','编辑智能对象内容…','Pencil','',editable&&!smartActive()],
+  ['smartEdit','编辑智能对象内容…','Pencil','',editable],
+  ['smartEffects','变形与智能滤镜…','Scaling','',editable],
   ['smartReplace','替换内容…','RefreshCcw','',editable],
+  ['smartConvert','再嵌套一层智能对象','Layers','',editable],
   ['smartIndependent','通过拷贝新建智能对象','Copy','',editable&&roomForLayers(1)],
   ['smartExport','导出原始内容…','Download','',!!l.psdSpecial.asset?.data]
  ]:editable?[['smartConvert','转换为智能对象','Layers']]:[];
@@ -145,17 +147,18 @@ function layerContext(e,l){
  const transform=['transform','自由变换','Scaling','⌘T',editable];
  const edit=l.text?['edit','编辑文字','Type','',editable,()=>startInline(l)]:
   (l.vector||psdShapeColor(l))&&['edit',l.vector?.kind==='path'?'编辑路径':'编辑形状','PenNib','',editable];
+ const pathType=(l.text||l.vector)&&['pathType','沿路径排字…','PenNib','',editable];
  const label=rasterizeLabel(l);
  const raster=label&&['rasterize',label,'Image','',editable,()=>rasterizeLayer(l)];
  if(e.target.closest('.matte'))return showLayerMenu(e,'图层蒙版 · '+name,[maskMenuItems(l,canMask)]);
  if(e.target.closest('[data-a=effects]'))return showLayerMenu(e,'图层效果 · '+name,[layerStyleItems(l,editable,true)]);
  if(e.target.closest('[data-a=eye],[data-a=lock]'))return showLayerMenu(e,name,[[toggle,lock]]);
  if(e.target.closest('.picture')&&!l.text)return showLayerMenu(e,'图层内容 · '+name,[
-  [edit,transform,duplicate,raster],smart,contextMaskItems(l,canMask),[png]
+  [edit,pathType,transform,duplicate,raster],smart,contextMaskItems(l,canMask),[png]
  ]);
  const canClip=l.psdClipping||(below&&(!parent||below.groups?.includes(parent)));
  showLayerMenu(e,name,[
-  [edit,['effects','图层样式…','Fx','',editable],transform],
+  [edit,pathType,['effects','图层样式…','Fx','',editable],transform],
   [['renameLayer','重命名图层…','Pencil','',!locked,()=>renameLayer(l)],duplicate,
    boards.length>1&&['boardCopyLayer','复制到其他画板…','Boards','',roomForLayers(1)],png],
   [['clipLayer',l.psdClipping?'释放剪贴蒙版':'建立剪贴蒙版','Layers','⌥⌘G',canMask&&!!canClip],
@@ -194,6 +197,14 @@ function folderContext(e,row){
  ]);
  row.classList.add('contextTarget')
 }
+function boardContext(e,b,row){
+ const item=(key,title,symbol,tag)=>[key,title,symbol,tag,true,()=>boardContextAction(b,key)];
+ showLayerMenu(e,b.title,[
+  [item('boardSettings','画板设置…','Artboard'),item('boardRename','重命名画板…','Pencil'),item('boardDuplicate','复制画板','Copy')],
+  boardFileCommands.map(([key,title,tag])=>item(key,title,key==='boardPNG'?'Download':'FileImage',tag))
+ ]);
+ row.classList.add('contextTarget')
+}
 function installLayerContext(){
  document.addEventListener('contextmenu',e=>{
   if(e.target.isContentEditable||e.target.closest('textarea,input:not([type]),input[type=text],input[type=number],input[type=search]'))return;
@@ -207,9 +218,8 @@ function installLayerContext(){
   if(folder)return folderContext(e,folder);
   const row=e.target.closest('.row');
   if(!row){
-   if(e.target.closest('.artVisibility'))return showLayerMenu(e,doc.title,[
-    [['boardSettings','画板设置…','Artboard'],['boardRename','重命名画板…','Pencil'],['boardDuplicate','复制画板','Copy']]
-   ]);
+   const header=e.target.closest('.artVisibility');
+   if(header)return boardContext(e,doc,header);
    if(e.target.closest('#rows,.bar'))showLayerMenu(e,'图层面板',[
     [['add','新建空白图层','Plus','⇧⌘N'],['place','导入图片…','ImagePlus']]
    ]);

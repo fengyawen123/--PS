@@ -147,6 +147,25 @@ async function exercise(browser,project) {
   await page.locator('#inlineCancel').click();await checkDone();
   assert.equal(await page.evaluate(()=>cur().text.size),originalSize);
   assert.deepEqual(await frames(),before);
+
+  // Direct Selection must pick a single title even when Move is configured
+  // for manual/group selection. The first drag can cross to another board.
+  await page.click('#tools [data-tool=move]');
+  await page.selectOption('#pickMode','group');await page.uncheck('#auto');
+  await page.click('#tools [data-tool=direct]');
+  const rev=await page.evaluate(()=>index);
+  await click(a);await selected(a);await covers('#box',a);
+  const [dx,dy]=await point(b);
+  await page.mouse.move(dx,dy);await page.mouse.down();
+  await page.mouse.move(dx+17,dy+9,{steps:4});await page.mouse.up();
+  await selected(b);
+  assert.notDeepEqual(await position(b),[b.x,b.y]);
+  assert.deepEqual(await page.evaluate(()=>[index,tool,selectionIds]),[rev+1,'direct',null]);
+  await press('Meta+z');assert.deepEqual(await position(b),[b.x,b.y]);
+  await page.mouse.dblclick(...await point(b));await checkEditor(b);
+  await press('Escape');await editor.waitFor({state:'hidden'});
+  assert.deepEqual(await page.evaluate(()=>[index,tool,pickMode,auto]),[rev,'direct','group',false]);
+  assert.deepEqual(await frames(),before);
   assert.deepEqual(errors,[]);
   await page.close();
   console.log('Canvas picking, direct drag, inline text and history OK',project?'(local project)':'(generated PSD)');

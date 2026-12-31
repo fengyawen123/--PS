@@ -83,27 +83,46 @@ function smartIndependent(l){
  return true
 }
 
+// Each suspended workspace is immutable while a descendant is being edited.
+function smartChain(session=smartSession){
+ const result=[];
+ for(let frame=session;frame;frame=frame.parent)result.push(frame);
+ return result.reverse()
+}
+function smartNavigation(){
+ $('#smartBar')?.remove();
+ document.body.classList.toggle('smartEditing',smartActive());
+ if(!smartActive())return;
+ const chain=smartChain(),bar=document.createElement('div');
+ bar.id='smartBar';
+ const names=[chain[0].doc.name,...chain.map(f=>f.label)];
+ const trail=names.map((name,i)=>i===chain.length?
+  '<b aria-current="page" title="'+esc(name)+'">'+esc(name)+'</b>':
+  '<button data-a="smartBack-'+i+'" title="应用修改并返回「'+esc(name)+'」">'+esc(name)+'</button><span aria-hidden="true">›</span>').join('');
+ bar.innerHTML='<strong>智能对象 · '+chain.length+' 层</strong><div class="smartTrail" aria-label="编辑路径">'+trail+'</div>'+
+  '<small>同步 '+smartSession.targets.length+' 个实例</small>'+
+  '<button data-a="smartCancel" title="放弃当前层修改，返回上一层">取消</button>'+
+  (chain.length>1?'<button data-a="smartApplyAll" class="outlined" title="应用所有层并返回主项目">全部应用</button>':'')+
+  '<button class="primary" data-a="smartApply">应用并返回 ⌘S</button>';
+ $('header').after(bar);
+ const strip=bar.querySelector('.smartTrail');
+ strip.scrollLeft=strip.scrollWidth
+}
 function smartEnter(l,result){
- smartSession={boards,doc,id,hist,index,origin,dirty,tab,tool,zoom,panX,panY,fitted,compare,rect,auto,
-  handles,pending,boardGap,pickedId,transformOwner,maskID,tintMode,selectionIds,boxPick,revealedBoard,revealedFolders,
-  targets:smartInstances(l),name:smartName(l.psdSpecial.asset.name||l.name)};
+ smartSession={parent:smartSession,label:l.name,...captureWorkspace(),
+  targets:smartInstances(l),name:smartName(l.psdSpecial.asset?.name||l.name)};
  try{
-  const bar=document.createElement('div');bar.id='smartBar';
-  bar.innerHTML='<strong>智能对象</strong><span>'+esc(doc.name)+'  ›  '+esc(l.name)+'</span>'+
-   '<small>应用后嵌入分层 PSD · 同步 '+smartSession.targets.length+' 个实例</small>'+
-   '<button data-a="smartCancel">取消</button><button class="primary" data-a="smartApply">应用并返回 ⌘S</button>';
-  $('header').after(bar);document.body.classList.add('smartEditing');
+  smartNavigation();
   transformOwner=null;
   openWorkspace(result.boards,result.active,result.gap);
   smartSession.initial=result.recovered?null:hist[index]
  }catch(e){smartLeave();throw e}
 }
-function smartLeave(applying=false){
+function smartLeave(applying=false,frame=smartSession){
  penCancel();leaveMask();clearGuides();
- ({boards,doc,id,hist,index,origin,dirty,tab,tool,zoom,panX,panY,fitted,compare,rect,auto,
-   handles,pending,boardGap,pickedId,transformOwner,maskID,tintMode,selectionIds,boxPick,revealedBoard,revealedFolders}=smartSession);
- smartSession=null;$('#smartBar')?.remove();document.body.classList.remove('smartEditing');
- render();if(!applying)recoveryChanged()
+ loadWorkspaceState(frame);
+ smartSession=frame.parent;smartNavigation();
+ if(!applying){render();recoveryChanged()}
 }
 function smartChoose(l){
  const input=document.createElement('input'),owner=doc;
@@ -152,29 +171,46 @@ function smartDraw(cache,source,[x0,y0,x1,y1,x2,y2,x3,y3]){
 function smartHasWarp(p){
  const warp=p.warp,points=warp?.customEnvelopeWarp?.meshPoints;
  if(!warp||warp.style==='none')return false;
+ if(warp.gyStyle)return true;
  // ag-psd writes an identity 4x4 mesh for unwarped smart objects.
- return warp.style!=='custom'||points?.length!==16||!points.every(({x,y},i)=>
-   Math.abs(x-i%4*p.width/3)<.001&&Math.abs(y-Math.floor(i/4)*p.height/3)<.001)
+ return warp.style!=='custom'||!Array.isArray(points)||points.length!==16||!points.every((point,i)=>
+   Math.abs(point?.x-i%4*p.width/3)<.001&&Math.abs(point?.y-Math.floor(i/4)*p.height/3)<.001)
 }
-function smartUpdate(l,source,asset,budget){
- const s=l.psdSpecial,p=s.placedLayer,quad=p.nonAffineTransform||p.transform;
- if(![p.transform,quad].every(v=>Array.isArray(v)&&v.length===8&&v.every(Number.isFinite)))
-  throw Error('智能对象缺少有效的变换数据');
+function smartUpdate(l,source,asset,budget,override){
+ const s=l.psdSpecial,p=s.placedLayer;
+ // Changing a warp or a filter edits this instance only. Replacement changes
+ // the embedded asset, with its mesh rescaled into the new source space.
+ let placedLayer=override?{...override}:{...p,id:asset.id,type:'raster',
+  warp:smartResizeWarp(p,source.width,source.height),width:source.width,height:source.height};
+ if(!override)delete placedLayer.external;
+ const grid=smartSurface(placedLayer);
+ if(override){
+  let old;
+  try{old=smartSurface(p)}catch{ /* Explicitly removing an unsupported warp. */ }
+  placedLayer=smartWarpPlacement(placedLayer,old,grid)
+ }
+ const quad=placedLayer.nonAffineTransform||placedLayer.transform;
+ smartProjection(placedLayer.transform);
+ const projection=smartProjection(quad);
  const xs=[quad[0],quad[2],quad[4],quad[6]],ys=[quad[1],quad[3],quad[5],quad[7]];
- // Photoshop caches can be cropped to opaque pixels. Expand the cache when
- // formerly transparent margins are filled, keeping the mask registered.
+ // Grow the cached bitmap when a curved edge protrudes. Keep its old origin
+ // and mask registered, even on rotated, flipped or cropped instances.
  const left=Math.min(s.left,Math.floor(Math.min(...xs)+1e-6)),top=Math.min(s.top,Math.floor(Math.min(...ys)+1e-6));
  const w=Math.max(s.left+l.src.width,Math.ceil(Math.max(...xs)-1e-6))-left;
  const h=Math.max(s.top+l.src.height,Math.ceil(Math.max(...ys)-1e-6))-top;
  if(!validSize(w,h))throw Error(psdSizeMessage);
  budget.pixels+=w*h*(l.mask?2:1);
  if(budget.pixels>psdMaxPixels)throw Error('关联实例过多，请先缩小智能对象或创建独立副本');
- const src=cn(w,h),width=source.width,height=source.height;
- smartDraw(src,source,quad.map((n,i)=>n-(i%2?top:left)));
- const placedLayer={...p,id:asset.id,type:'raster',width,height};
- delete placedLayer.external;
- if(!smartHasWarp(p))delete placedLayer.warp;
- else if(width!==p.width||height!==p.height)throw Error('自定义变形网格要求替换文件与原件尺寸相同，请保持 '+p.width+' × '+p.height+' px。');
+ const src=cn(w,h),filtered=smartApplyFilters(source,placedLayer);
+ try{
+  if(grid){
+   const b=grid.box;
+   smartDrawSurface(src,filtered,grid,(x,y)=>{
+    const [px,py]=projection((x-b.left)/(b.right-b.left),(y-b.top)/(b.bottom-b.top));
+    return [px-left,py-top]
+   })
+  }else smartDraw(src,filtered,quad.map((n,i)=>n-(i%2?top:left)))
+ }finally{if(filtered!==source)filtered.width=0}
  const result={src,psdSpecial:{...s,left,top,placedLayer,asset}};
  if(w!==l.src.width||h!==l.src.height){
   const center=fromLocal(l).transformPoint({x:left-s.left+w/2,y:top-s.top+h/2});
@@ -189,18 +225,43 @@ function smartUpdate(l,source,asset,budget){
  }
  return result
 }
-function smartInstall(targets,source,asset,apply){
- const warnings=[];
- if(targets.some(t=>t.psdSpecial.placedLayer.filter?.enabled||smartHasWarp(t.psdSpecial.placedLayer)))
-  warnings.push('将保留智能滤镜或自定义网格参数，光屿的缓存预览暂不呈现这些效果。');
- if(targets.some(t=>layerLocked(t)))warnings.push('关联的锁定实例也会更新内容，位置和锁定状态不变。');
- if(!smartConfirm(warnings))return false;
- const budget={pixels:0},changes=targets.map(l=>smartUpdate(l,source,asset,budget));
- if(apply)smartLeave(true);
- targets.forEach((t,i)=>Object.assign(t,changes[i]));
+function smartChanges(targets,source,asset){
+ const warnings=new Set();
+ for(const l of targets){
+  if(layerLocked(l))warnings.add('关联的锁定实例也会更新内容，位置和锁定状态不变。');
+  for(const note of smartRenderNotes(l.psdSpecial.placedLayer))warnings.add(note)
+ }
+ if(!smartConfirm([...warnings]))return;
+ const budget={pixels:0};
+ return new Map(targets.map(l=>[l,smartUpdate(l,source,asset,budget)]))
+}
+function smartCommitChanges(changes,label){
+ for(const [l,change] of changes)Object.assign(l,change);
  for(const b of boards)boardPreviews.delete(b);
- commit(apply?'编辑智能对象内容':'替换智能对象内容');
- toast('已更新 '+targets.length+' 个智能对象实例');return true
+ commit(label);
+ toast('已更新 '+changes.size+' 个智能对象实例');return true
+}
+// Prepare every replacement off-screen. Returning several levels either
+// commits one change at the destination or leaves every open draft intact.
+async function smartApplyTo(destination){
+ const chain=smartChain(),frame=chain[destination];
+ if(!frame)return false;
+ let list=boards,changes,changed=hist[index]!==smartSession.initial||pending;
+ for(let i=chain.length-1;i>=destination;i--){
+  const f=chain[i];
+  if(changed){
+   const asset=await smartEncode(list,f.name);
+   if(!asset)return false;
+   changes=smartChanges(f.targets,smartCanvas(list),asset);
+   if(!changes)return false
+  }
+  if(i===destination)break;
+  list=changes?f.boards.map(b=>({...b,layers:b.layers.map(l=>changes.has(l)?{...l,...changes.get(l)}:l)})):f.boards;
+  changed=changed||f.hist[f.index]!==f.parent.initial||f.pending
+ }
+ smartLeave(!!changes,frame);
+ if(changes)return smartCommitChanges(changes,chain.length-destination>1?'应用嵌套智能对象':'编辑智能对象内容');
+ return true
 }
 
 async function smartAction(k,file){
@@ -216,17 +277,15 @@ async function smartAction(k,file){
  let working=false;
  const begin=message=>{working=true;progress(message)};
  try{
-  if(k==='smartApply'){
+  if(k==='smartApply'||k==='smartApplyAll'||k.startsWith('smartBack-')){
    if(!smartSession)return false;
-   if(hist[index]===smartSession.initial&&!pending){smartLeave();return true}
+   const destination=k==='smartApply'?smartChain().length-1:k==='smartApplyAll'?0:Number(k.slice(10));
    begin('正在应用智能对象…');await delayPaint();
-   const {targets,name}=smartSession,asset=await smartEncode(boards,name);
-   return !!asset&&smartInstall(targets,smartCanvas(boards),asset,true)
+   return await smartApplyTo(destination)
   }
   if(selectionIds||l.psdReference||l.psdAdjustment)throw Error('请选择单个普通内容图层');
   if(k!=='smartExport'&&!writable(l))return false;
   if(k==='smartConvert'){
-   if(smartLayer(l))throw Error('此图层已经是智能对象');
    begin('正在嵌入分层内容…');await delayPaint();return await smartConvert(l)
   }
   if(!smartLayer(l))throw Error('请先选择智能对象图层');
@@ -241,18 +300,27 @@ async function smartAction(k,file){
    if(l.psdSpecial.placedLayer.external)result.warnings.push('此外链将变为嵌入内容，不会修改磁盘原文件。');
    if(!smartConfirm(result.warnings))return false;
    const asset={id:psdInstanceID(),name:name+'.'+ext,data:psdBytesString(bytes)};
-   return smartInstall(targets,smartCanvas(result.boards),asset,false)
+   const changes=smartChanges(targets,smartCanvas(result.boards),asset);
+   return !!changes&&smartCommitChanges(changes,'替换智能对象内容')
   }
   const bytes=smartOriginal(l),name=smartName(l.psdSpecial.asset.name||l.name);
+  if(k==='smartEffects'){
+   begin('正在载入智能对象预览…');
+   const result=await smartRead(bytes,name);
+   if(!smartConfirm(result.warnings))return false;
+   const source=smartCanvas(result.boards);
+   progress();working=false;
+   return editSmartEffects(l,source)
+  }
   if(k==='smartExport'){
    begin('正在导出原始内容…');
    return await download(new Blob([bytes]),name+'.'+smartFormat(bytes))
   }
   if(k!=='smartEdit')return false;
-  if(smartActive())throw Error('请先返回父项目。嵌套对象可通过「导出原件」与「替换内容」编辑。');
+  const frame=smartSession;
   if(!await recoveryFlush()&&
      !confirm('父项目暂时无法创建恢复点，仍要编辑智能对象吗？'))return false;
-  if(doc!==owner||cur()!==l||!smartLayer(l)||busy||drag||modal.open||smartActive())return false;
+  if(doc!==owner||cur()!==l||!smartLayer(l)||busy||drag||modal.open||frame!==smartSession)return false;
   begin('正在打开智能对象…');
   const result=await smartRead(bytes,name);
   if(!smartConfirm(result.warnings))return false;

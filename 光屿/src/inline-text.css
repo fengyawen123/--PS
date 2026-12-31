@@ -49,3 +49,10 @@
 #inlineText.typeMeasured{caret-color:transparent}
 #inlineText.typeMeasured::selection{background:transparent}
 @media(max-width:1200px){.typeSettings #typeFont{width:125px}.typeSettings input[type=number]{width:62px}.typeSettings{gap:7px}}
+.typeAlong{display:flex;align-items:center;gap:10px;padding:0 11px 0 0;border-right:1px solid var(--line)}
+.typeAlong #typePathOffset{width:60px}
+#inlineText.typeAlongPath{outline:none}
+#typeSelection svg{position:absolute;overflow:visible;pointer-events:none}
+#typeSelection .typeCurve{fill:none;stroke:var(--accent);stroke-width:1px;stroke-opacity:.7;vector-effect:non-scaling-stroke}
+#typeSelection .typeHighlight{fill:rgba(65,158,255,.45)}
+#typeSelection svg .typeCaret{fill:var(--accent)}

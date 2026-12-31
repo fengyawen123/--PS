@@ -201,8 +201,13 @@ function psdReadSpecial(file,item,src,warnings) {
   if (!placedLayer && !vectorFill && !vectorStroke && !vectorMask) return {src};
   const s={left:item.left||0,top:item.top||0,vectorFill,vectorStroke,vectorMask,vectorOrigination,usingAlignedRendering};
   if (placedLayer) {
-    // Filter records may contain binary meshes or lookup tables.
-    s.placedLayer=JSON.parse(JSON.stringify(placedLayer,(_,v)=>
+    // FEid/FELS filter channels and FMsk display metadata live beside SoLd.
+    // Keep their encoded bytes separate from the editable layer mask.
+    const descriptor={...placedLayer};
+    if(item.filterEffectsMasks?.length)descriptor.gyMasks=item.filterEffectsMasks;
+    if(item.filterMask)descriptor.gyFilterMask=item.filterMask;
+    if(descriptor.gyMasks||descriptor.gyFilterMask)warnings.add(smartMaskNotice);
+    s.placedLayer=JSON.parse(JSON.stringify(descriptor,(_,v)=>
       v instanceof Uint8Array ? {psdBytes:psdBytesString(v)} : v));
     const asset=file.linkedFiles?.find(f=>f.id===placedLayer.id && !!f.linkedFile===!!placedLayer.external);
     if (asset && (asset.linkedFile || asset.data?.length)) {
@@ -271,6 +276,9 @@ function psdWriteSpecial(l,item,outFile,warnings) {
       instances.add(p.placed);
       p.transform=points(p.transform);
       if (p.nonAffineTransform) p.nonAffineTransform=points(p.nonAffineTransform);
+      if(p.filter&&p.gyMasks?.length)item.filterEffectsMasks=p.gyMasks;
+      if(p.filter&&p.gyFilterMask)item.filterMask=p.gyFilterMask;
+      delete p.gyMasks;delete p.gyFilterMask;
       item.placedLayer=p;
     }
   }

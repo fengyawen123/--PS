@@ -11,10 +11,15 @@
   <nav></nav><button data-a="menu" class="mobile" title="菜单" data-i="Menu"></button>
   <button id="name" data-a="rename" title="重命名项目"></button>
   <div class="end"><button data-a="undo" title="撤销 ⌘Z" data-i="Undo2"></button><button data-a="redo" title="重做 ⇧⌘Z" data-i="Redo2"></button><i></i>
-  <button class="outlined" data-a="open" title="打开图片、PSD 或光屿项目" data-i="FolderOpen"><span>打开</span></button>
+  <button class="outlined" data-a="open" title="打开图片、PSD 或光屿项目（可多选） ⌘O" data-i="FolderOpen"><span>打开</span></button>
   <button class="primary" data-a="export" title="导出图片" data-i="Download"><span>导出</span></button></div>
 </header>
 <section id="options"><div id="params"></div><div class="end"><button data-a="cutout" title="在 Mac 版中识别当前图层的主体并生成蒙版" data-i="Sparkles"><span>智能抠图</span></button><i></i><button data-a="compare" title="对比初始图像" data-i="Columns2"><span>对比</span></button><i></i><button data-a="fullscreen" title="全屏" data-i="Maximize"></button><button class="mobile" data-a="panel" title="调整和图层" data-i="PanelRight"></button></div></section>
+<div id="documentTabs" hidden>
+ <div role="tablist" aria-label="已打开的文档"></div>
+ <button id="openDocuments" aria-label="打开更多文件" title="打开更多文件 ⌘O" data-i="Plus"></button>
+ <button id="listDocuments" aria-label="所有文档" aria-haspopup="true" title="所有文档" data-i="ChevronDown"></button>
+</div>
 <main>
  <aside id="tools"></aside>
  <div id="stage">
@@ -37,6 +42,6 @@
 <footer><span id="dimensions"></span><i></i><span>RGB / 8 位</span><span id="coords"></span><div class="end"><button id="recoveryStatus" data-a="recovery" data-i="History"><span>自动保存已开启</span></button><i></i><button data-a="psdCheck" data-i="Layers" title="检查当前工程的 PSD 兼容性">PSD 检查</button><i></i><button data-a="help" data-i="Keyboard">快捷键</button></div></footer>
 <div id="menu" hidden></div><div id="toast" role="status" hidden></div>
 <div id="progress" hidden><div><b></b><span></span></div></div><dialog><form id="form"><div class="bar"><b id="caption"></b><button type="button" data-i="X" data-a="cancel" title="关闭"></button></div><div id="fields"></div><div id="actions"><button type="button" class="outlined" data-a="cancel">取消</button><button id="submit" class="primary">确定</button></div></form></dialog>
-<input type="file" id="file" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/avif,.gy,.psd,.heic,.heif">
+<input type="file" id="file" hidden multiple accept="image/bmp,image/png,image/jpeg,image/webp,image/gif,image/avif,.gy,.psd,.heic,.heif">
 <script>/*code*/</script>
 </body></html>

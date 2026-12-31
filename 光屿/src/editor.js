@@ -11,14 +11,14 @@ const tools={
  pen:['PenNib','钢笔','P'],direct:['Direct','直接选择','D'],text:['Type','文字','T'],shape:['Square','形状','U'],arrow:['ArrowNE','箭头','L'],hand:['Hand','抓手','H'],zoom:['ZoomIn','缩放','Z']
 };
 const menus={
- 文件:[['new','新建画布'],['open','打开图片或项目','⌘O'],['place','导入为图层'],['sample','打开示例'],[],['rename','重命名项目'],['save','保存光屿项目…','⌘S'],['recovery','自动保存与恢复…'],[],['psdCheck','PSD 兼容性检查…'],['psd','导出完整 PSD…','⇧⌘P'],['subjectPNG','导出当前图层为透明 PNG…'],['export','导出图片或画板…','⇧⌘S'],['boardBatch','批量导出画板…','⌥⌘E']],
+ 文件:[['new','新建画布'],['open','打开图片或项目…（可多选）','⌘O'],['place','导入为图层'],['sample','打开示例'],['closeDocument','关闭当前文档','⌘W'],[],['rename','重命名项目'],['save','保存光屿项目…','⌘S'],['recovery','自动保存与恢复…'],[],['psdCheck','PSD 兼容性检查…'],['psd','导出完整 PSD…','⇧⌘P'],['subjectPNG','导出当前图层为透明 PNG…'],['export','导出图片或画板…','⇧⌘S'],['boardBatch','批量导出画板…','⌥⌘E']],
  编辑:[['undo','撤销','⌘Z'],['redo','重做','⇧⌘Z'],[],['copy','复制选区为图层','⌘J'],['clear','清除像素','Delete'],['deselect','取消选区','⌘D'],['selectAll','全选','⌘A']],
  图像:[['levels','色阶…','⌘L'],['resize','图像大小'],['crop','裁剪','C'],['left','逆时针旋转 90°'],['right','顺时针旋转 90°'],['flip','水平翻转图像'],['flipY','垂直翻转图像'],['reset','重置图层色彩']],
- 画板:[['boardMode','画板工具','A'],['boardNew','新建画板…','⌥⌘N'],['boardDuplicate','复制画板'],['boardRename','重命名画板…'],['boardSettings','画板设置…'],['boardDelete','删除画板'],[],['boardArrange','排列与间距…'],['boardFit','显示全部画板','⇧⌘0'],['boardEdit','编辑当前画板'],['boardCopyLayer','复制图层到画板…'],[],['boardBatch','批量导出画板…'],['boardSample','打开多画板示例']],
- 图层:[['add','新建空白图层','⇧⌘N'],['place','导入图片'],['duplicate','复制图层'],['boardCopyLayer','复制到其他画板…'],['edit','编辑文字 / 图层名称'],['transform','自由变换','⌘T'],['groupLayers','建立图层组','⌘G'],['ungroupLayers','取消图层组','⇧⌘G'],['clipLayer','建立 / 释放剪贴蒙版','⌥⌘G'],['effects','图层效果…'],['fxCopy','拷贝图层样式'],['fxPaste','粘贴图层样式'],['fxClear','清除图层样式'],[],['up','上移一层'],['down','下移一层'],['merge','向下合并'],['delete','删除图层']],
- 智能对象:[['smartConvert','转换为智能对象'],['smartEdit','编辑内容…'],['smartReplace','替换内容…'],['smartIndependent','通过拷贝新建智能对象'],['smartExport','导出原始内容…']],
+ 画板:[['boardMode','画板工具','A'],['boardNew','新建画板…','⌥⌘N'],['boardDuplicate','复制画板'],['boardRename','重命名画板…'],['boardSettings','画板设置…'],['boardDelete','删除画板'],[],['boardArrange','排列与间距…'],['boardFit','显示全部画板','⇧⌘0'],['boardEdit','编辑当前画板'],['boardCopyLayer','复制图层到画板…'],[],...boardFileCommands,['boardBatch','批量导出画板…'],['boardSample','打开多画板示例']],
+ 图层:[['add','新建空白图层','⇧⌘N'],['newAdjustment','新建调整图层…'],['pathType','沿路径排字…'],['place','导入图片'],['duplicate','复制图层'],['boardCopyLayer','复制到其他画板…'],['edit','编辑文字 / 图层名称'],['transform','自由变换','⌘T'],['groupLayers','建立图层组','⌘G'],['ungroupLayers','取消图层组','⇧⌘G'],['clipLayer','建立 / 释放剪贴蒙版','⌥⌘G'],['effects','图层效果…'],['fxCopy','拷贝图层样式'],['fxPaste','粘贴图层样式'],['fxClear','清除图层样式'],[],['up','上移一层'],['down','下移一层'],['merge','向下合并'],['delete','删除图层']],
+ 智能对象:[['smartConvert','转换为智能对象'],['smartEdit','编辑内容…'],['smartEffects','变形与智能滤镜…'],['smartReplace','替换内容…'],['smartIndependent','通过拷贝新建智能对象'],['smartExport','导出原始内容…']],
  蒙版:[['cutout','智能抠图'],['wand','魔棒工具','W'],[],['maskAdd','添加蒙版 / 显示选区'],['maskHide','隐藏全部 / 隐藏选区'],['maskEdit','编辑蒙版'],['maskInvert','反相蒙版','⌘I'],['maskToggle','启用 / 停用蒙版'],['maskApply','应用蒙版'],['maskDelete','删除蒙版'],[],['fitSubject','放大查看主体'],['subjectPNG','导出主体 PNG…']],
- 视图:[['in','放大','+'],['out','缩小','−'],['fit','适合窗口','⌘0'],['actual','实际大小','⌘1'],['compare','对比原图'],['fullscreen','切换全屏']],
+ 视图:[['previousDocument','上一个文档','⇧⌘['],['nextDocument','下一个文档','⇧⌘]'],[],['in','放大','+'],['out','缩小','−'],['fit','适合窗口','⌘0'],['actual','实际大小','⌘1'],['compare','对比原图'],['fullscreen','切换全屏']],
  帮助:[['help','快捷键与操作说明','?']]
 };
 const modes={'source-over':'正常',multiply:'正片叠底',screen:'滤色',overlay:'叠加','soft-light':'柔光','hard-light':'强光',darken:'变暗',lighten:'变亮','color-burn':'颜色加深','color-dodge':'颜色减淡',difference:'差值',exclusion:'排除',hue:'色相',saturation:'饱和度',color:'颜色',luminosity:'明度'};
@@ -53,6 +53,7 @@ function validSize(w,h){return Number.isInteger(w)&&Number.isInteger(h)&&w>0&&h>
 function clone(d){return {...d,layers:d.layers.map(l=>({...l,adj:[...l.adj]}))}}
 function start(d,selected=d.layers[0].id){openWorkspace([{...d,last:selected}])}
 function commit(label,refresh=true){
+ if(tool==='direct'&&pickedId!=null&&pickedId!==id)pickedId=canPickLayer(cur())?id:null;
  pending=false;compare=false;hist.splice(index+1);hist.push(boardSnapshot(label));dirty=true;
  // Unchanged pixel buffers are shared between revisions.
  let seen=new Set(),pixels=0;
@@ -136,6 +137,7 @@ function endTransform(){
 function target(){
  if(inlineEdit)return null;
  if(tool==='artboard')return {x:0,y:0,w:doc.w,h:doc.h};
+ if(tool==='direct'&&pickedId===id&&!cur().vector&&canPickLayer(cur()))return layerFrame(cur());
  if((tool==='shape'||tool==='arrow')&&vectorTarget())return layerFrame(cur());
  return rect||(tool==='move'&&handles&&!cur().psdAdjustment&&layerVisible(cur())&&!layerLocked(cur())&&!doc.psdArtboard?.hidden?selectionFrame():null)
 }
@@ -171,7 +173,8 @@ function properties(){
  if(l.psdAdjustment&&!l.psdChanged)return psdAdjustmentPanel(p,l);
  p.innerHTML='<canvas width="512" height="180" id="hist" title="RGB 直方图"></canvas><div id="adjustments">'+controls.map(([n,colors],i)=>`<div class="control"><label for="v${i}">${n}</label><input type="number" min="-100" max="100" data-adj="${i}" id="v${i}" value="${l.adj[i]}"><input type="range" aria-label="${n}" data-adj="${i}" min="-100" max="100" value="${l.adj[i]}" style="--track:linear-gradient(90deg,${colors})"></div>`).join('')+'</div>';histogram()
  }else if(tab==='filters'){
- p.innerHTML='<div id="filters"></div>';for(const [k,[name]] of Object.entries(filters)){
+ p.innerHTML=(smartLayer(l)?'<div class="soFilterEntry">'+btn('smartEffects','SlidersHorizontal','编辑当前实例的智能滤镜','变形与智能滤镜…')+
+  '<small>下方调色预设会在导出 PSD 时写入像素。</small></div>':'')+'<div id="filters"></div>';for(const [k,[name]] of Object.entries(filters)){
  const b=document.createElement('button');b.dataset.filter=k;b.className=l.filter===k?'active':'';
  b.append(tone(thumb(l.src,150,115),{adj:l.adj,filter:k}),name);$('#filters').append(b)
  }
@@ -225,12 +228,16 @@ function params(){
  if(tool==='wand')s+='<label>容差<input id="tolerance" type="number" min="0" max="255" value="'+tolerance+'"></label><select id="wandMode">'+opts({hide:'隐藏相近色',show:'恢复相近色'},wandMode)+'</select> 点击取样 · Option 临时反转';
  if(tool==='select')s+=btn('maskAdd','Mask','选区生成图层蒙版','建立蒙版')+btn('copy','Copy','复制为新图层','复制为图层')+btn('clear','Eraser','清除','清除')+btn('deselect','X','取消选区','取消选区');
  if(tool==='hand'||tool==='zoom')s+=btn('fit','Scan','适合窗口','适合窗口')+btn('actual','','实际大小','100%');
- if(tool==='text')s+='单击文字直接修改，单击空白处添加文字';
+ if(tool==='text')s+=btn('pathType','PenNib','沿钢笔路径或形状排字','沿路径排字…')+'单击文字直接修改，单击空白处添加文字';
  if(tool==='fill')s+='点击填充相连的同色区域';
  if(tool==='pick')s+='点击画布拾取前景色';
  $('#params').innerHTML=s;
  if(tool==='move')$('[data-a=pickBox]').classList.toggle('active',boxPick);
- $$('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));cursor()
+ for(const b of $$('#tools [data-tool]')){
+  const active=b.dataset.tool===tool;
+  b.classList.toggle('active',active);b.setAttribute('aria-pressed',active)
+ }
+ cursor()
 }
 function setTool(k){
  endTransform();boxPick=false;
@@ -243,6 +250,7 @@ function setTool(k){
  if(editingMask()&&!['brush','erase','hand','zoom','wand'].includes(k)){leaveMask();rows();properties()}
  if(compare){compare=false;draw();histogram()}
  compare=false;tool=k;rect=k==='crop'?{x:0,y:0,w:doc.w,h:doc.h}:null;
+ if(k==='direct')pickedId=canPickLayer(cur())?id:null;
  if(['pen','direct','arrow','shape'].includes(k)){tab='info';properties()}
  $('#coords').textContent='';params();draw();status();refreshBoards()
 }
@@ -265,6 +273,7 @@ function selectOnCanvas(l,ls=[l]){
  if(l.vector)tab='info';
  revealLayer(l);for(const t of ls)for(const f of t.groups||[])revealedFolders.add(f);
  rows();properties();bounds();
+ if(tool==='direct')penRefresh();
  const control=$('#handles');if(control)control.checked=handles;
  $('.row.current')?.scrollIntoView({block:'nearest'});
 }
@@ -319,7 +328,9 @@ stage.onpointerdown=e=>{
   if(b&&b!==doc){
    const activeTool=tool;activateBoard(b,false,false);
    if(activeTool==='move'&&!boxPick&&!auto&&!e.metaKey&&!e.ctrlKey&&!e.altKey)return;
-   if(activeTool!=='move')setTool(activeTool)
+   if(activeTool!=='move')setTool(activeTool);
+   // A neighbouring board's previous selection had no visible handles.
+   if(activeTool==='direct')pickedId=null
   }
  }
  const point=pointerPoint(e),p=gridPoint(point),pixel=gridPoint(point,Math.floor),h=handle(point);
@@ -327,7 +338,8 @@ stage.onpointerdown=e=>{
  if(space||tool==='hand'||e.button===1){drag={...d,kind:'pan'};cursor();return}
  if(compare){action('compare');return}
  if(boardDown(e,d,h))return;
- if(tool==='pen'||tool==='direct')return penDown(e,p,d);
+ if(tool==='pen')return penDown(e,p,d);
+ if(tool==='direct')return penDown(e,point,d,h);
  if(tool==='shape'||tool==='arrow'){
   // The handles and geometry shown while drawing must remain operable.
   if(h>=0){drag={...d,kind:'resize',h,old:{...cur()},frame:layerFrame(cur())};return}
@@ -369,7 +381,7 @@ stage.onpointermove=e=>{
  Object.assign($('#ring').style,{display:e.target===stage?'block':'none',width:n,height:n,left:e.clientX-r.left+'px',top:e.clientY-r.top+'px'})
  }
  if(d&&e.pointerId!==d.pointer)return;
- if((tool==='pen'||tool==='direct')&&(!d||d.kind.startsWith('pen'))&&!space)return penMotion(e,p,d);
+ if((tool==='pen'||tool==='direct')&&(!d||d.kind.startsWith('pen'))&&!space)return penMotion(e,tool==='direct'?point:p,d);
  if(!d){
   const other=boards.length>1&&tool!=='artboard'&&overBoard(e);
   cursor(other&&other!==doc||tool==='move'&&e.altKey?-1:handle(point));return
@@ -416,7 +428,7 @@ function endDrag(cancel=false){
  }
  if(d.changed&&d.kind==='resize')for(const l of selectedLayers())if(l.vector)resizeVector(l);
  if(d.changed&&d.members?.length>1)return commit(d.kind==='resize'?'变换多个图层':'移动多个图层');
- if(d.kind==='paint'||d.changed)commit(d.kind==='resize'?'变换图层':tools[tool][1]+'操作')
+ if(d.kind==='paint'||d.changed)commit(d.kind==='resize'?'变换图层':d.kind==='move'?'移动图层':tools[tool][1]+'操作')
 }
 stage.onpointerup=e=>{if(e.pointerId===drag?.pointer)endDrag()};
 stage.onpointercancel=()=>endDrag(true);
@@ -454,7 +466,7 @@ function editText(l,p){
 function dimensions(create){
  dialog(create?'新建画布':'图像大小',(create?input('项目名称','name','未命名','text','maxlength="80"'):'')+input('宽度 (px)','w',create?1920:doc.w,'number','min="1" max="12000"')+input('高度 (px)','h',create?1080:doc.h,'number','min="1" max="12000"')+(create?select('背景','bg',{white:'白色',none:'透明',black:'黑色'},'white'):'<label>锁定宽高比<input type="checkbox" id="ratio" checked></label>'),v=>{
  let w=+v.w,h=+v.h;if(!validSize(w,h))throw Error('请选择不超过 2400 万像素的画布');
- if(create){let c=cn(w,h),g=ctx(c);if(v.bg!=='none'){g.fillStyle=v.bg;g.fillRect(0,0,w,h)}start({name:v.name,w,h,layers:[layer(c,'背景')]});return}
+ if(create){let c=cn(w,h),g=ctx(c);if(v.bg!=='none'){g.fillStyle=v.bg;g.fillRect(0,0,w,h)}newDocument(()=>start({name:v.name,w,h,layers:[layer(c,'背景')]}));return}
  for(let l of doc.layers){l.x=round(l.x*w/doc.w);l.y=round(l.y*h/doc.h);l.w=Math.max(1,round(l.w*w/doc.w));l.h=Math.max(1,round(l.h*h/doc.h));if(l.vector)resizeVector(l)}
  doc.w=w;doc.h=h;rect=null;commit('修改图像大小');fit();setTool('move')
  });
@@ -471,27 +483,28 @@ function transform(k){
  }
  if(k==='left'||k==='right'){doc.w=h;doc.h=w}rect=null;commit('旋转 / 翻转图像');fit();setTool('move')
 }
-function exportImage(){
- const multi=boards.length>1||doc.psdArtboard, single=activeTitle();
+function exportImage(boardOnly=null){
+ const target=boardOnly||doc;
+ const multi=boards.length>1||target.psdArtboard,workspace=multi&&!boardOnly;
+ const single=boardOnly?boardFileName(target):activeTitle();
  const formats={png:'PNG · 支持透明',jpeg:'JPG · 白色背景',webp:'WebP',
-   ...(multi?{workspace:'PSD · 全部画板保存在一个文件'}:{}),psd:multi?'PSD · 仅当前画板':'PSD · 保留图层和蒙版'};
- dialog(multi?'导出画板':'导出图片',input('文件名','name',single)+select('格式','format',formats,'png')+
+   ...(workspace?{workspace:'PSD · 全部画板保存在一个文件'}:{}),psd:workspace?'PSD · 仅当前画板':'PSD · 保留图层和蒙版'};
+ dialog(boardOnly||multi?'导出画板':'导出图片',input('文件名','name',single)+select('格式','format',formats,'png')+
    input('质量 (%)','quality',93,'number','min="1" max="100"')+'<p id="outputNote"></p>',v=>{
-   if(v.format==='workspace'||v.format==='psd'){writePSD(v.name,v.format==='workspace');return}
-   const c=cn(doc.w,doc.h),g=ctx(c);paintStack(g,doc);
-   if(v.format==='jpeg'){g.globalCompositeOperation='destination-over';g.fillStyle='white';g.fillRect(0,0,c.width,c.height)}
-   exportPixels(c,v)
+   if(boardOnly)v.name=boardArchive.safeName(v.name,single);
+   if(v.format==='workspace'||v.format==='psd'){writePSD(v.name,v.format==='workspace',target);return}
+   exportBoardPixels(target,v)
  },'导出');
  const f=$('#fields select'),name=$('#fields [name=name]'),quality=$('#fields [name=quality]');
  let suggested=single;
  (f.onchange=()=>{
   const all=f.value==='workspace';
   quality.parentElement.hidden=quality.disabled=!['jpeg','webp'].includes(f.value);
-  const nextName=all?doc.name:single;
+  const nextName=all?target.name:single;
   if(name.value===suggested)name.value=nextName;
   suggested=nextName;
   $('#outputNote').textContent=all?'保留整个工作区的画板位置、图层组、常规横排文字和蒙版。':
-    doc.w+' × '+doc.h+' px · '+(f.value==='psd'?'保留当前画板的组、常规横排文字和蒙版':'合并当前画板的可见图层')
+    target.w+' × '+target.h+' px · '+(f.value==='psd'?'保留画板的组、常规横排文字和蒙版':'合并画板的可见图层')
  })()
 }
 async function decode(url){
@@ -499,22 +512,33 @@ async function decode(url){
  if(!validSize(img.naturalWidth,img.naturalHeight))throw Error('图片尺寸超限，最长边 12000 px，最多 2400 万像素');
  return scaled(img,img.naturalWidth,img.naturalHeight)
 }
-function replaceOK(){
- if(smartActive()){toast('请先应用或取消智能对象编辑');return false}
- return !(dirty||penHasDraft())||confirm('当前项目有未保存的修改。继续会关闭当前项目，确定继续吗？')}
-async function loadFile(file,place){
- if(!file||busy)return;
- try{
+async function loadFile(file,place,batch){
  if(file.size>128*1024*1024)throw Error('文件超过 128 MB');
- if(/\.psd$/i.test(file.name)){await readPSD(file,place);return}
- if(/\.gy$/i.test(file.name)){if(replaceOK()){progress('正在读取分层项目…');await restore(file)}return}
- if(!place&&!replaceOK())return;
- if(!/^image\/(png|jpeg|webp|avif|gif|bmp|heic|heif)$/i.test(file.type))throw Error('请打开 PNG、JPG、WebP、GIF、AVIF 图片、PSD 或 .gy 项目');
+ if(/\.psd$/i.test(file.name))return readPSD(file,place,batch);
+ if(/\.gy$/i.test(file.name)){
+  progress('正在读取分层项目…');
+  return restore(file,install=>newDocument(install,file.name))
+ }
+ if(!/^image\/(png|jpeg|webp|avif|gif|bmp|heic|heif)$/i.test(file.type)&&!/\.(png|jpe?g|webp|avif|gif|bmp|heic|heif)$/i.test(file.name))
+  throw Error('请打开 PNG、JPG、WebP、GIF、AVIF 图片、PSD 或 .gy 项目');
  progress('正在读取图片…');const url=URL.createObjectURL(file);let c;try{c=await decode(url)}finally{URL.revokeObjectURL(url)}
  let name=file.name.replace(/\.[^.]+$/,'')||'图片',l=layer(c,name);
- if(!place)start({name,w:l.w,h:l.h,layers:[l]});
+ if(!place)newDocument(()=>start({name,w:l.w,h:l.h,layers:[l]}),file.name);
  else{const s=Math.min(1,doc.w/l.w,doc.h/l.h);l.w=Math.max(1,round(l.w*s));l.h=Math.max(1,round(l.h*s));l.x=round((doc.w-l.w)/2);l.y=round((doc.h-l.h)/2);insert(l,'导入图片');setTool('move');handles=true;params();bounds()}
- }catch(e){alert('打开失败 · '+e.message)}finally{progress()}
+}
+async function openFiles(files,place=false,batch=files.length>1){
+ if(!files.length||!canChangeDocument())return false;
+ const errors=[];
+ openingFiles=true;
+ try{
+  for(const file of files){
+   try{await loadFile(file,place,batch)}
+   catch(e){errors.push(file.name+' · '+(e.message||e))}
+   finally{progress()}
+  }
+  if(errors.length)alert('打开失败\n'+errors.join('\n'));
+  return true
+ }finally{openingFiles=false}
 }
 function popup(items,el){
  closePopup();
@@ -525,7 +549,10 @@ function popup(items,el){
 function action(k,el,event){
  if(layerMenuShortcut(k))return;
  closePopup();if(k==='cancel'){modal.close();return}
- if(drag||busy)return;
+ if(drag||busy||closingDocuments||openingFiles)return;
+ if(k.startsWith('document-'))return switchDocument(Number(k.slice(9)));
+ if(k==='closeDocument')return closeDocument();
+ if(k==='previousDocument'||k==='nextDocument')return cycleDocument(k==='previousDocument'?-1:1);
  if(['copy','duplicate','boardCopyLayer','add','smartIndependent'].includes(k)&&!roomForLayers(1))
   return toast('项目最多保存 500 个图层，请先合并部分图层');
  if(k==='groupLayers'||k==='ungroupLayers'){
@@ -537,26 +564,32 @@ function action(k,el,event){
  if(k==='pickSingle'){selectOnCanvas(cur());return}
  if(k.startsWith('pickLayer-')){
   const l=doc.layers.find(l=>l.id===+k.slice(10));
-  if(l){setTool('move');selectOnCanvas(l)}
+  if(l){if(tool!=='direct')setTool('move');selectOnCanvas(l)}
   return
  }
  if(selectionIds&&['copy','duplicate','delete','fxPaste','fxClear'].includes(k)){
   if(!runLayerBatch(k==='copy'?'duplicate':k,selectedLayers()))toast('请检查剪贴关系、可用图层数量或图层样式');
   return
  }
- if(selectionIds&&['merge','clipLayer','up','down','edit','clear','effects','fxCopy','maskAdd','maskHide','maskApply','maskDelete','cutout','boardCopyLayer'].includes(k))
+ if(selectionIds&&['newAdjustment','pathType','merge','clipLayer','up','down','edit','clear','effects','fxCopy','maskAdd','maskHide','maskApply','maskDelete','cutout','boardCopyLayer'].includes(k))
   return toast('请先单击图层，恢复单选后再操作');
  if(k.startsWith('choose-'))return chooseDrawingTool(k);
  if(k.startsWith('pen'))return penAction(k);
  if(k.startsWith('vector'))return vectorAction(k);
+ if(k==='newAdjustment'){
+  if(penDrawing()&&!penFinish(false))return;
+  if(!roomForLayers(1))return toast('已达到图层数量上限');
+  return newPsdAdjustment()
+ }
+ if(k==='pathType')return startPathType();
  if(k==='recovery')return showRecovery();
  if(k==='psdCheck')return showPsdCheck(boards);
  if(k.startsWith('smart')){
-  if(selectionIds&&!['smartApply','smartCancel'].includes(k))return toast('请先选中单个图层');
+  if(selectionIds&&!['smartApply','smartApplyAll','smartCancel'].includes(k)&&!k.startsWith('smartBack-'))return toast('请先选中单个图层');
   return smartAction(k)
  }
  if(penCommand(k))return;
- if(penDrawing()&&(k.startsWith('board')||k==='effects')&&!penFinish(false))return;
+ if(penDrawing()&&k!=='boardSample'&&(k.startsWith('board')||k==='effects')&&!penFinish(false))return;
  if(k==='effects'||k.startsWith('fx')||k.startsWith('inspect'))return inspectorAction(k);
  if(k.startsWith('board'))return boardAction(k,el);
  if(k.startsWith('mask')||k.startsWith('view-'))return maskAction(k,event);
@@ -580,9 +613,17 @@ function action(k,el,event){
  case 'subjectPNG':exportSubject();break;
  case 'fitSubject':fitSubject();break;
  case 'wand':setTool('wand');break;
- case 'new':if(replaceOK())dimensions(true);break;
- case 'open':case 'place':if(host)return openDesktop(k==='place');$('#file').value='';$('#file').dataset.place=k==='place'?'yes':'';$('#file').click();break;
- case 'sample':if(replaceOK())start(sampleDoc(sample));break;
+ case 'new':dimensions(true);break;
+ case 'open':case 'place':{
+  const place=k==='place';
+  if(host)return openDesktop(place);
+  const input=$('#file');
+  input.value='';input.dataset.place=place?'yes':'';
+  input.dataset.formats??=input.accept;
+  input.accept=place?input.dataset.formats.replace(',.gy',''):input.dataset.formats;
+  input.click();break
+ }
+ case 'sample':newDocument(()=>start(sampleDoc(sample)));break;
  case 'save':save();break;
  case 'export':exportImage();break;
  case 'rename':dialog('重命名项目',input('名称','name',doc.name,'text','maxlength="80"'),v=>{boards.forEach(b=>b.name=v.name);commit('重命名项目')});break;
@@ -623,7 +664,7 @@ function action(k,el,event){
  case 'clear':if(smartLayer(l))return toast('请用蒙版隐藏内容，或先栅格化智能对象');if(writable()&& (rect||confirm('清除当前图层所有像素？'))){let c=raster({...l,mask:null}),r=rect||{x:0,y:0,w:doc.w,h:doc.h};ctx(c).clearRect(r.x,r.y,r.w,r.h);bake(l,c);commit('清除像素')}break;
  case 'resize':dimensions(false);break;
  case 'left':case 'right':case 'flip':case 'flipY':transform(k);break;
- case 'reset':if(tab==='mask')return maskAction('maskReset');if(writable()){l.levels=null;l.adj=emptyAdj();l.filter='none';commit('重置色彩')}break;
+ case 'reset':if(tab==='mask')return maskAction('maskReset');if(l.psdAdjustment)return resetPsdAdjustment(l);if(writable()){l.levels=null;l.adj=emptyAdj();l.filter='none';commit('重置色彩')}break;
  case 'compare':compare=!compare;draw();status();histogram();break;
  case 'fit':fit();break;
  case 'actual':scaleTo(1);break;
@@ -633,7 +674,7 @@ function action(k,el,event){
  case 'fullscreen':if(host)return callMac('fullscreen');if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>toast('当前浏览器不支持全屏'));break;
  case 'panel':$('#side').classList.toggle('show');break;
  case 'swap':if(editingMask()){[maskColor,maskBack]=[maskBack,maskColor];params();break}[fore,back]=[back,fore];$('#fore').value=fore;$('#back').value=back;break;
- case 'help':dialog('快捷键与操作说明','<p>按 A 进入画板工具，拖动空白处新建画板，拖动画板或其名称可移动。按住 Option 暂停吸附。双击画板编辑内容。⇧⌘0 查看全部画板。</p><p>拖入或粘贴图片可新增图层。打开 PSD 可保留原生画板、图层组和横排文字。V 单击选择图层，拖动移动，按住 Option 单击可轮选重叠图层。Shift 点选可加减图层，点击「框选」拖动选择多个图层。选择「组」可整组移动，勾选「智能吸附」可沿图层边缘、中心及相等间距对齐。双击文字直接修改，⌘Enter 完成，Esc 取消。变换时拖角点等比缩放，按 Shift 自由缩放。</p><p>U 画形状，L 画箭头。P 单击加锚点，拖出曲线，点击起点闭合，回车完成。D 调整锚点和方向手柄。点击图层区的 ƒx 编辑图层效果。</p><p>双击智能对象缩略图进入内容编辑，⌘S 应用并返回。文件菜单中可检查 PSD 兼容性，或管理自动保存与恢复副本。</p><p>画笔、橡皮擦及填充会把当前图片层转换为画布内的像素。保存 .gy 项目可保留图层。⇧⌘P 将所有画板一起导出为 PSD，⇧⌘S 可单独导出当前画板。</p>'+[['建立组 / 解组 / 剪贴蒙版','⌘G / ⇧⌘G / ⌥⌘G'],['魔棒 / 反相蒙版 / 色阶','W / ⌘I / ⌘L'],['移动 / 裁剪 / 选框','V / C / M'],['画笔 / 橡皮擦 / 吸管','B / E / I'],['文字 / 形状 / 箭头','T / U / L'],['钢笔 / 直接选择','P / D'],['平移 / 缩放','空格拖动 / 滚轮'],['应用裁剪 / 取消','Enter / Esc'],['撤销 / 重做','⌘Z / ⇧⌘Z'],['保存项目 / 导出','⌘S / ⇧⌘S']].map(([s,k])=>'<label>'+s+'<kbd>'+k+'</kbd></label>').join('')+'<small>Windows 使用 Ctrl 代替 ⌘</small>',null,'知道了');break
+ case 'help':dialog('快捷键与操作说明','<p>⌘O 可多选文件，每个文件独立打开。⇧⌘[ 和 ⇧⌘] 切换文档，⌘W 关闭当前文档。拖入多份文件可分别打开，单张图片拖到画布会作为图层，拖到标签栏会单独打开。</p><p>按 A 进入画板工具，拖动空白处新建画板，拖动画板或其名称可移动。按住 Option 暂停吸附。双击画板编辑内容。⇧⌘0 查看全部画板。</p><p>拖入或粘贴图片可新增图层。打开 PSD 可保留原生画板、图层组和横排文字。V 单击选择图层，拖动移动，按住 Option 单击可轮选重叠图层。Shift 点选可加减图层，点击「框选」拖动选择多个图层。选择「组」可整组移动，勾选「智能吸附」可沿图层边缘、中心及相等间距对齐。双击文字直接修改，⌘Enter 完成，Esc 取消。变换时拖角点等比缩放，按 Shift 自由缩放。</p><p>U 画形状，L 画箭头。P 单击加锚点，拖出曲线，点击起点闭合，回车完成。D 调整锚点和方向手柄。点击图层区的 ƒx 编辑图层效果。</p><p>双击智能对象缩略图可逐层编辑，⌘S 返回上一层，点顶部路径可应用到指定层。右键选择「变形与智能滤镜」调整网格和滤镜。图层菜单支持新建调整层和沿路径排字。文件菜单中可检查 PSD 兼容性，或管理自动保存与恢复副本。</p><p>画笔、橡皮擦及填充会把当前图片层转换为画布内的像素。保存 .gy 项目可保留图层。⇧⌘P 将所有画板一起导出为 PSD，⇧⌘S 可单独导出当前画板。</p>'+[['建立组 / 解组 / 剪贴蒙版','⌘G / ⇧⌘G / ⌥⌘G'],['魔棒 / 反相蒙版 / 色阶','W / ⌘I / ⌘L'],['移动 / 裁剪 / 选框','V / C / M'],['画笔 / 橡皮擦 / 吸管','B / E / I'],['文字 / 形状 / 箭头','T / U / L'],['钢笔 / 直接选择','P / D'],['平移 / 缩放','空格拖动 / 滚轮'],['应用裁剪 / 取消','Enter / Esc'],['撤销 / 重做','⌘Z / ⇧⌘Z'],['保存项目 / 导出','⌘S / ⇧⌘S']].map(([s,k])=>'<label>'+s+'<kbd>'+k+'</kbd></label>').join('')+'<small>Windows 使用 Ctrl 代替 ⌘</small>',null,'知道了');break
  }
 }
 let sample;
@@ -642,7 +683,7 @@ function init(){
  $('nav').innerHTML=Object.keys(menus).map(n=>btn('nav'+n,'',n,n)).join('');
  $('#tools').innerHTML=Object.entries(tools).map(([k,[i,n,key]])=>(['brush','pen','hand'].includes(k)?'<i></i>':'')+`<button data-tool="${k}" title="${n}工具 (${key})" aria-label="${n}工具">${icon(i,20)}</button>`).join('')+'<i></i><div id="colors"><input type="color" id="back" title="背景色" value="'+back+'"><input type="color" id="fore" title="前景色" value="'+fore+'"><button title="交换前景色与背景色 (X)" data-a="swap">'+icon('RefreshCcw',11)+'</button></div>';
  $('#mode').innerHTML=opts(modes,'source-over');start(sampleDoc(sample));
- boardEvents();installToolGroups();installLayerContext();new ResizeObserver(()=>fitted==='all'?fitBoards():fitted?fit():layout()).observe(stage);desktopReady()
+ setupDocumentTabs();boardEvents();installToolGroups();installLayerContext();new ResizeObserver(()=>fitted==='all'?fitBoards():fitted?fit():layout()).observe(stage);desktopReady()
 }
 document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))closePopup()});
 document.onclick=e=>{
@@ -658,8 +699,12 @@ document.onclick=e=>{
  }
  if(selectionIds){selectionIds=null;selectionStatus();properties()}
  let old=id;id=+r.dataset.layer;
- if(old!==id&&['shape','arrow','direct','pen'].includes(tool))params();
- if((cur().vector||smartLayer(cur()))&&!editingMask()&&tab==='adjust'){tab='info';properties()}
+ if(tool==='direct'&&!b){
+  pickedId=canPickLayer(cur())?id:null;
+  penState.anchor=null;bounds();penRefresh()
+ }else if(old!==id&&['shape','arrow','direct','pen'].includes(tool))params();
+ // Keep the thumbnail under the pointer between the two clicks of a double click.
+ if((cur().vector||smartLayer(cur()))&&!editingMask()&&tab==='adjust'&&!e.target.closest('.picture')){tab='info';properties()}
  if(b?.dataset.a==='effects'&&id!==old){leaveMask();render()}
  if(!b&&tool==='move'){
   pickedId=id;handles=showLayerControls;$('#handles').checked=handles;bounds()
@@ -683,10 +728,10 @@ $('#rows').ondblclick=e=>{
 stage.ondblclick=e=>{
  if(inlineEdit||busy||drag||e.target.closest('button,#zooms'))return;
  const p=gridPoint(pointerPoint(e),Math.floor);
- if(['move','artboard'].includes(tool)&&!e.target.closest('.boardCap')){
-  const selected=hit(p);
+ if(['move','artboard','direct'].includes(tool)&&!e.target.closest('.boardCap')){
+  const selected=tool==='direct'?(pickedId===id?cur():null):hit(p);
   if(smartLayer(selected)){selectOnCanvas(selected);action('smartEdit');return}
-  if(selected?.vector){vectorEdit(selected);return}
+  if(selected?.vector){if(tool!=='direct')vectorEdit(selected);return}
   if(selected&&psdShapeColor(selected)){selectOnCanvas(selected);action('edit');return}
   if(selected?.text){startInline(selected,p);return}
  }
@@ -710,9 +755,17 @@ $('#rows').ondrop=e=>{
  e.preventDefault();let to=+e.target.closest('.row')?.dataset.layer;if(!moving||!to||to===moving)return;
  let ls=doc.layers,dst=ls.findIndex(l=>l.id===to);moveLayerRow(ls.findIndex(l=>l.id===moving),dst);moving=null
 };
-document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();if(!finishInline(true))return;const file=e.dataTransfer.files[0];if(file&&!modal.open&&!busy)loadFile(file,!/\.psd$/i.test(file.name))};
-document.onpaste=e=>{if(!inlineEdit&&!modal.open&&e.clipboardData.files.length)loadFile(e.clipboardData.files[0],true)};
-$('#file').onchange=e=>loadFile(e.target.files[0],!!e.target.dataset.place);
+document.ondragover=e=>e.preventDefault();
+document.ondrop=e=>{
+ e.preventDefault();
+ const files=Array.from(e.dataTransfer.files);
+ const place=files.length===1&&!e.target.closest('#documentTabs')&&!/\.(psd|gy)$/i.test(files[0].name);
+ openFiles(files,place)
+};
+document.onpaste=e=>{
+ if(!inlineEdit&&!modal.open&&e.clipboardData.files.length)openFiles(Array.from(e.clipboardData.files),true)
+};
+$('#file').onchange=e=>openFiles(Array.from(e.target.files),!!e.target.dataset.place);
 document.oninput=e=>{
  const el=e.target,k=el.id,v=el.value,i=el.dataset.adj;
  if(k==='auto')auto=el.checked;
@@ -745,6 +798,13 @@ document.onchange=e=>{
  if(pending&&(k==='opacity'||i!==undefined)){el.value=k==='opacity'?cur().alpha:cur().adj[i];commit(k==='opacity'?'不透明度':controls[i][0],false);rows();if(tab==='history')properties()}
 };
 document.onkeydown=e=>{
+ if(closingDocuments||openingFiles)return;
+ if(!modal.open&&!e.isComposing&&(e.metaKey||e.ctrlKey)){
+  if(e.shiftKey&&['BracketLeft','BracketRight'].includes(e.code)){
+   e.preventDefault();cycleDocument(e.code==='BracketLeft'?-1:1);return
+  }
+  if(e.key.toLowerCase()==='w'&&!e.altKey&&!e.shiftKey){e.preventDefault();closeDocument();return}
+ }
  if(inlineEdit)return inlineKey(e);
  if(busy||modal.open||e.isComposing)return;
  const k=e.key.toLowerCase(),cmd=e.metaKey||e.ctrlKey;
@@ -771,11 +831,11 @@ document.onkeydown=e=>{
  if(cmd)return;
  let t=Object.keys(tools).find(t=>tools[t][2].toLowerCase()===k);
  if(t){e.preventDefault();setTool(t)}
- if(k.startsWith('arrow')&&tool==='move'&&e.target.type!=='range'&&writable()){
+ if(k.startsWith('arrow')&&(tool==='move'||tool==='direct'&&pickedId===id)&&e.target.type!=='range'&&writable()){
  e.preventDefault();let n=e.shiftKey?10:1;nudgeSelection(k==='arrowleft'?-n:k==='arrowright'?n:0,k==='arrowup'?-n:k==='arrowdown'?n:0,'移动图层')
  }
 };
 document.onkeyup=e=>{if(e.key===' '){space=false;cursor()}};
 window.onblur=()=>{space=false;if(drag)endDrag(true)};
-window.onbeforeunload=e=>{if(!host&&(dirty||penHasDraft()||smartActive())){e.preventDefault();e.returnValue=''}};
+window.onbeforeunload=e=>{if(!host&&documentEntries.some(documentDirty)){e.preventDefault();e.returnValue=''}};
 decode(lake).then(c=>{sample=c;init()}).catch(e=>{console.error(e);toast('示例加载失败，请重新打开文件')});

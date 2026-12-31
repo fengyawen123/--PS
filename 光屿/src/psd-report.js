@@ -26,6 +26,7 @@ function psdLayerWarnings(l,warnings){
     warnings.add('调色、色阶和滤镜将写入对应图层的像素');
   if(l.mask&&(l.feather||(l.density??100)!==100))
     warnings.add('蒙版的浓度和羽化效果将写入蒙版像素');
+  if(smartLayer(l))for(const note of smartRenderNotes(l.psdSpecial.placedLayer))warnings.add(note);
   if(l.psdAdjustment&&!l.psdChanged){
     const note=psdAdjustmentNote(l.psdAdjustment);
     if(note)warnings.add(note);
@@ -33,7 +34,7 @@ function psdLayerWarnings(l,warnings){
 }
 // Preflight without encoding a PSD or allocating full-size canvases.
 function psdIssues(list){
-  const warnings=psdWarnings();
+  const warnings=psdWarnings(),engine=pathTypeEngine(list);
   for(const board of list){
     const groups=new Set();
     for(const l of board.layers){
@@ -51,7 +52,7 @@ function psdIssues(list){
       if(l.text){
         const t=l.psdText;
         if(raster)warnings.add('调色或滤镜处理过的文字将导出为像素图层');
-        else if(t?.orientation==='vertical'||t?.textOnPath)warnings.add('竖排或路径文字将导出为像素图层，请用光屿项目保留原文字');
+        else if(pathTypeWarning(t,engine))warnings.add(pathTypeWarning(t,engine));
         const fonts=new Set([l.text.font,t?.style?.font?.name,...(t?.styleRuns||[]).map(r=>r.style?.font?.name)]);
         for(const face of fonts)if(face&&psdLocalFaces.get(face)===null)
           warnings.add('本机缺少字体「'+face+'」，编辑后排版可能变化');
@@ -61,8 +62,7 @@ function psdIssues(list){
         else if(s.placedLayer&&!s.asset)warnings.add('缺少智能对象源文件，将按像素图层导出');
         else if(s.asset?.linkedFile)warnings.add('外链智能对象依赖原始路径，移交 PSD 时请一并提供源文件');
       }
-      if(needsEffectReference(l.psdEffects)||s?.placedLayer?.filter)
-        warnings.add('图层样式或智能滤镜在光屿中的显示可能与原稿不同');
+      if(needsEffectReference(l.psdEffects))warnings.add('图层样式在光屿中的显示可能与原稿不同');
       if(l.psdBlendClips===false)warnings.add('已保留独立混合的剪贴设置，当前按组混合预览');
     }
   }

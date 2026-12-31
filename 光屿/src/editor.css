@@ -192,4 +192,4 @@ dialog .bar{justify-content:space-between;border-bottom:1px solid var(--border);
 #menu[data-layer-menu] button:not(:disabled):is(:hover,:focus-visible) :is(svg,kbd){color:#d6fff1}
 #menu[data-layer-menu] button[data-a=delete]:not(:disabled):is(:hover,:focus-visible),
 #menu[data-layer-menu] button[data-a=maskDelete]:not(:disabled):is(:hover,:focus-visible){background:#883d43}
-#rows .contextTarget{box-shadow:inset 0 0 0 1px var(--accent);background:#70e4c212}
+#rows .contextTarget,#boardList .contextTarget{box-shadow:inset 0 0 0 1px var(--accent);background:#70e4c212}

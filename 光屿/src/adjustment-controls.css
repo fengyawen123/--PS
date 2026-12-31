@@ -1,0 +1,11 @@
+.psdAdjustment .adjustFlags,.curveValues{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.psdAdjustment .adjustFlags label,.curveValues label{gap:7px;font-size:12px}
+.psdAdjustment .adjustFlags input[type=checkbox]{margin:0;accent-color:var(--accent)}
+.psdAdjustment .nativeCurve{display:block;width:100%;height:clamp(120px,19vh,186px);background:#16191e;border:1px solid var(--line);border-radius:6px;cursor:crosshair;touch-action:none}
+.psdAdjustment .nativeCurve:focus-visible{outline:1px solid var(--accent)}
+.psdAdjustment .curveValues input[type=number]{width:54px;height:25px}
+.psdAdjustment .curveValues button{padding:0 5px;height:25px}
+.psdAdjustment [aria-label="色相"]{--track:linear-gradient(90deg,#33ffd8,#3655ff,#ec38e4,#ff3c3c,#f4df46,#3cdb58,#33ffd8)}
+.psdAdjustment [aria-label="青色 ↔ 红色"]{--track:linear-gradient(90deg,#5ce6ed,#767778,#ff6565)}
+.psdAdjustment [aria-label="洋红 ↔ 绿色"]{--track:linear-gradient(90deg,#f354d7,#767778,#58eb77)}
+.psdAdjustment [aria-label="黄色 ↔ 蓝色"]{--track:linear-gradient(90deg,#e8db58,#767778,#548cfa)}

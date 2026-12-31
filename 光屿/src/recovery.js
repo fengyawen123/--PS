@@ -1,8 +1,31 @@
 // The document stays dirty until the user saves a project. Checkpoints are
 // private, independent copies, keyed by session, never by the source filename.
-let recoveryInterval=3,recoverySession,recoveryDB,recoveryProtection=false;
+let recoveryInterval=3,recoverySession,recoveryDB;
 let recoveryTime=0,recoveryNotice='',recoveryLoading=false;
-const recoveryDirty=()=>dirty||!!smartSession?.dirty;
+// A timer may fire after switching tabs. Always resolve the view belonging
+// to its originating session, even when a previous write was in flight.
+const recoveryLive=s=>s&&(s===recoverySession||!!s.view);
+function recoveryDirty(s=recoverySession){
+ return s?.view?s.view.dirty||smartChain(s.view.smartSession).some(f=>f.dirty):
+  dirty||smartChain().some(f=>f.dirty)
+}
+
+// Reuse the existing smartDraft field recursively. Do not store an opened
+// (but unchanged) leaf, or an ordinary save could overwrite its exact bytes.
+function encodeRecovery(images,workspace){
+ const chain=smartChain(workspace?.smartSession);
+ const root=encodeProject(images,chain[0]||workspace);
+ const last=(workspace?.dirty??dirty)?chain.length:chain.findLastIndex(frame=>frame.dirty);
+ let current=root;
+ for(let i=1;i<=last;i++){
+  const child=encodeProject(images,chain[i]||workspace);
+  const view=chain[i]||workspace||{hist,index,pending};
+  child.draftChanged=view.hist[view.index]!==chain[i-1].initial||view.pending;
+  current.smartDraft=child;
+  current=child
+ }
+ return root
+}
 
 function recoveryDatabase(){
  if(recoveryDB)return recoveryDB;
@@ -72,21 +95,26 @@ async function recoveryDelete(id){
  try{await recoveryStorage('Delete',{id});return true}
  catch(e){recoveryNotice='无法清理恢复副本 · '+(e.message||e);recoveryStatus();return false}
 }
+async function releaseRecovery(s){
+ if(!s)return;
+ clearTimeout(s.timer);s.view=null;
+ const writing=s.writing;
+ if(writing)await writing.catch(()=>{});
+ if(s.time||writing)await recoveryDelete(s.id)
+}
 function recoveryBegin(){
  const s=recoverySession;
  recoverySession=newRecoverySession();
  recoveryStatus();
- if(!s)return;
- clearTimeout(s.timer);
- if(!recoveryProtection&&(s.time||s.writing))return recoveryDelete(s.id)
+ return releaseRecovery(s)
 }
 function recoverySchedule(s){
  clearTimeout(s.timer);
- if(!recoveryInterval||s!==recoverySession||!recoveryDirty()||s.revision===s.saved)return;
+ if(!recoveryInterval||!recoveryLive(s)||!recoveryDirty(s)||s.revision===s.saved)return;
  const now=Date.now();
  s.since||=now;
  const delay=Math.min(recoveryInterval*1000,Math.max(0,s.since+Math.max(15000,recoveryInterval*1000)-now));
- s.timer=setTimeout(()=>recoveryFlush(),delay)
+ s.timer=setTimeout(()=>recoveryFlush(false,s),delay)
 }
 function recoveryChanged(){
  const s=recoverySession;
@@ -94,19 +122,18 @@ function recoveryChanged(){
  if(!recoveryDirty()){recoveryBegin();syncWindow();return}
  s.revision++;recoverySchedule(s);recoveryStatus()
 }
-async function recoveryFlush(manual=false){
- const s=recoverySession;
- if(!s||!recoveryDirty()||(!recoveryInterval&&!manual))return true;
+async function recoveryFlush(manual=false,s=recoverySession){
+ if(!recoveryLive(s)||!recoveryDirty(s)||(!recoveryInterval&&!manual))return true;
  while(s.writing){
   try{await s.writing}catch{return false}
-  if(s!==recoverySession)return false;
+  if(!recoveryLive(s))return false;
   if(s.error)return false
-  if(!recoveryDirty()||(!recoveryInterval&&!manual))return true
+  if(!recoveryDirty(s)||(!recoveryInterval&&!manual))return true
  }
  if(!manual&&s.saved===s.revision)return true;
  clearTimeout(s.timer);
- if(drag||pending||(!manual&&(busy||modal.open))||inlineEdit?.composing||inlineEdit?.error||
-   (inlineEdit&&!inlineEdit.field.value.trim())){
+ if(!s.view&&(drag||pending||(!manual&&(busy||modal.open))||inlineEdit?.composing||inlineEdit?.error||
+   (inlineEdit&&!inlineEdit.field.value.trim()))){
   s.since=0;recoverySchedule(s);return false
  }
  const revision=s.revision,time=Math.max(Date.now(),recoveryTime+1);
@@ -116,20 +143,18 @@ async function recoveryFlush(manual=false){
   // copy on write. Never cache partial strokes or modal previews.
   const cache=new WeakMap();
   const images={old:s.cache,next:cache};
-  const workspace=encodeProject(images,smartSession);
-  // Keep the original and the uncommitted embedded document separate.
-  if(smartActive()&&dirty)workspace.smartDraft=encodeProject(images);
+  const workspace=encodeRecovery(images,s.view);
   const project=JSON.stringify(workspace);
   if(new Blob([project]).size>128*1024*1024-4096)throw Error('恢复副本超过 128 MiB，请另存精简工程');
   const meta={id:s.id,time,title:workspace.name+(workspace.smartDraft?' · 智能对象草稿':''),count:workspace.boards.length,layers:workspace.boards.reduce((n,b)=>n+b.layers.length,0)};
   s.writing=recoveryStorage('Write',{...meta,project});
   recoveryStatus();
   await s.writing;
-  if(s!==recoverySession)return false;
+  if(!recoveryLive(s))return false;
   s.cache=cache;s.saved=revision;s.time=time;s.error='';
   return true
  }catch(e){
-  if(s===recoverySession){
+  if(recoveryLive(s)){
    const message=String(e.message||e);
    if(!s.error)toast('自动保存失败，请按 ⌘S 保存工程');
    s.error=message
@@ -137,43 +162,43 @@ async function recoveryFlush(manual=false){
   return false
  }finally{
   s.writing=null;
-  if(s===recoverySession&&s.revision!==revision)recoverySchedule(s);
+  if(recoveryLive(s)&&s.revision!==revision)recoverySchedule(s);
   recoveryStatus()
  }
 }
 
 async function recoveryOpen(item){
- if(busy||drag||smartActive())return;
- if((dirty||penHasDraft())&&!confirm('恢复此版本将替换当前工作区。未保存的修改会丢失，继续吗？'))return;
+ if(busy||drag||closingDocuments||openingFiles)return;
  modal.close();progress('正在重新打开恢复副本…');
  try{
   const raw=await recoveryStorage('Read',{id:item.id,time:item.time});
   if(!raw)throw Error('该副本已不存在，请刷新恢复列表');
   // Keep the selected file until an explicit save. A failed read must not
   // consume the fallback copy or change the current workspace.
-  recoveryProtection=recoverySession.id===item.id;
-  await restore(new Blob([raw]));
+  const alreadyOpen=documentSessions().some(s=>s.id===item.id);
+  await restore(new Blob([raw]),install=>newDocument(install));
   const s=recoverySession;
-  s.id=item.id;s.time=item.time;
+  if(!alreadyOpen){s.id=item.id;s.time=item.time}
   dirty=true;hist[0].label='恢复项目';syncWindow();recoveryStatus();
+  if(alreadyOpen)recoveryChanged();
   toast(smartActive()?'已恢复智能对象草稿 · 请应用或取消后另存项目':'已恢复「'+doc.name+'」 · 按 ⌘S 另存项目')
  }catch(e){alert('无法恢复该版本，请尝试上一版。\n'+(e.message||e))}
- finally{recoveryProtection=false;progress()}
+ finally{progress()}
 }
 function recoveryCenter(items,startup=false){
  if(modal.open||busy||drag||inlineEdit)return;
- const current=recoverySession.id;
+ const current=recoverySession.id,opened=new Set(documentSessions().map(s=>s.id));
  const previous=new Set();
  const when=t=>new Date(t).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
  const output=items.map(({id,title,time,count,layers},i)=>{
   const earlier=previous.has(id);previous.add(id);
   const details=count&&layers?' · '+count+' 画板 · '+layers+' 图层':'';
-  const tag=earlier?'上一版':id===current?'当前工程':'最新';
+  const tag=earlier?'上一版':id===current?'当前工程':opened.has(id)?'已打开':'最新';
   return '<div class="backupRow"><div><b>'+esc(title)+'</b><small>'+tag+' · '+when(time)+details+'</small></div>'+
    '<button type="button" class="'+(i===0&&startup?'primary':'outlined')+'" data-restore="'+i+'">恢复</button>'+
-   (!earlier&&id!==current?'<button type="button" data-forget="'+i+'" aria-label="删除该项目的恢复副本" title="删除该项目的恢复副本">'+icon('Trash2',15)+'</button>':'<span></span>')+'</div>'
+   (!earlier&&!opened.has(id)?'<button type="button" data-forget="'+i+'" aria-label="删除该项目的恢复副本" title="删除该项目的恢复副本">'+icon('Trash2',15)+'</button>':'<span></span>')+'</div>'
  }).join('');
- const message=smartActive()?'恢复副本会保留未应用的智能对象草稿。请先返回父项目，再切换到其他版本。':startup?'上次编辑没有正常结束。请选择需要恢复的版本，或稍后从「文件」菜单重新打开。':'每个项目保留最近两个自动保存版本。按 ⌘S 另存项目后会清除本次副本。';
+ const message=startup?'上次编辑没有正常结束。请选择需要恢复的版本，或稍后从「文件」菜单重新打开。':'每个项目保留最近两个自动保存版本。恢复时会在新标签打开，按 ⌘S 另存后清除该标签的副本。';
  const error=recoverySession.error||recoveryNotice;
  dialog(startup?'发现未保存的项目':'自动保存与恢复',
   '<div id="recoveryCenter"><p>'+message+'</p>'+(error?'<p class="backupError">'+esc(error)+'</p>':'')+
@@ -192,7 +217,6 @@ function recoveryCenter(items,startup=false){
   await showRecovery()
  };
  root.querySelectorAll('[data-restore]').forEach(b=>{
-  b.disabled=smartActive();
   b.onclick=()=>recoveryOpen(items[+b.dataset.restore])
  });
  root.querySelectorAll('[data-forget]').forEach(b=>b.onclick=async()=>{
@@ -205,7 +229,7 @@ function recoveryCenter(items,startup=false){
   const v=Number(e.target.value);
   try{
    await recoveryStorage('Interval',{interval:v});recoveryInterval=v;
-   recoverySchedule(recoverySession);recoveryStatus()
+   documentSessions().forEach(recoverySchedule);recoveryStatus()
   }catch(err){e.target.value=recoveryInterval;alert('无法保存设置 · '+(err.message||err))}
  }
 }

@@ -112,12 +112,12 @@ function measurePointText(data) {
       for(const r of line.runs)r.y+=delta
     }
     for(const r of line.runs)r.x+=left;
-    Object.assign(line,{base,left,right:left+advance,top:base-(asc||size*.8),bottom:base+(desc||size*.2)});
+    Object.assign(line,{base,align,left,right:left+advance,top:base-(asc||size*.8),bottom:base+(desc||size*.2)});
   }
   return lines
 }
 function psdRenderPoint(data) {
-  const [a,b,c,d,tx,ty]=data.transform,lines=measurePointText(data);
+  const [a,b,c,d,tx,ty]=data.transform,lines=isPathType(data)?measurePathType(data):measurePointText(data);
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
   function include(x,y){
     const u=a*x+c*y+tx,v=b*x+d*y+ty;
@@ -125,30 +125,37 @@ function psdRenderPoint(data) {
     x1=Math.max(x1,u); y1=Math.max(y1,v)
   }
   for(const line of lines)for(const r of line.runs){
+    if(r.clipped)continue;
+    const cos=Math.cos(r.angle||0),sin=Math.sin(r.angle||0);
+    const bound=(x,y)=>include(r.x+x*r.sx*cos-y*r.sy*sin,r.y+x*r.sx*sin+y*r.sy*cos);
     for(const dx of [-r.m.actualBoundingBoxLeft,r.m.actualBoundingBoxRight])
       for(const dy of [-r.m.actualBoundingBoxAscent,r.m.actualBoundingBoxDescent])
-        include(r.x+dx*r.sx,r.y+dy*r.sy);
+        bound(dx,dy);
     r.rules=[];
     const size=r.style.fontSize||12;
     if(r.style.underline)r.rules.push(size*.1);
     if(r.style.strikethrough)r.rules.push(-size*.3);
     for(const y of r.rules)for(const x of [0,r.m.width])
-      for(const dy of [0,Math.max(1,size*.06)])include(r.x+x*r.sx,r.y+(y+dy)*r.sy)
+      for(const dy of [0,Math.max(1,size*.06)])bound(x,y+dy)
   }
+  if(!Number.isFinite(x0)&&lines.overflow)throw Error('文字超出路径，请减小字号或调整偏移');
   const left=Math.floor(x0)-1,top=Math.floor(y0)-1;
   const w=Math.ceil(x1)-left+1,h=Math.ceil(y1)-top+1;
   if(!validSize(w,h))throw Error('文字图层过大或内容为空，请检查文字和字号');
   const canvas=cn(w,h),g=ctx(canvas);
   const transform=[a,b,c,d,tx-left,ty-top];
   for(const line of lines)for(const r of line.runs){
+    if(r.clipped)continue;
     g.setTransform(...transform);
-    g.translate(r.x,r.y);g.scale(r.sx,r.sy);
+    g.translate(r.x,r.y);
+    if(r.angle)g.rotate(r.angle);
+    g.scale(r.sx,r.sy);
     g.font=r.font;g.letterSpacing=r.spacing+'px';
     g.fillStyle=psdTextColor(r.style.fillColor);
     g.fillText(r.value,0,0);
     for(const y of r.rules)g.fillRect(0,y,r.m.width,Math.max(1,(r.style.fontSize||12)*.06))
   }
-  return {src:canvas,left,top,psdText:{...data,transform}}
+  return {src:canvas,left,top,overflow:!!lines.overflow,psdText:{...data,transform}}
 }
 
 function psdReadText(item, src, warnings) {
@@ -159,13 +166,16 @@ function psdReadText(item, src, warnings) {
     ? transform.slice() : [1,0,0,1,left,top];
   const data = { ...rest, transform: m };
   const text = psdTextControls(data);
+  if((data.textOnPath||data.textPath?.data?.type===2)&&!isPathType(data))
+    warnings.add('缺少可读取的文字路径。已保留预览，改字会转换为横排点文字');
   if (!src?.width || !src.height) {
     try {
       const p = psdRenderPoint(data);
       warnings.add('缺少缓存的文字已用本机字体重绘，排版可能略有差异');
+      const placed=isPathType(data)||m[4]||m[5];
       return { src: p.src, text, psdText: p.psdText,
-        offsetX: m[4] || m[5] ? p.left - left : 0,
-        offsetY: m[4] || m[5] ? p.top - top : 0 };
+        offsetX: placed ? p.left - left : 0,
+        offsetY: placed ? p.top - top : 0 };
     } catch {
       warnings.add('部分文字缺少缓存且无法重绘，已保留可编辑文字');
       src = cn(1,1);
@@ -260,22 +270,24 @@ function layoutTypeLayer(l,updated,text){
     x: round(anchor.x - nextAnchor.x), y: round(anchor.y - nextAnchor.y) };
 }
 
-function psdWriteText(l, item, warnings) {
+function psdWriteText(l, item, warnings, engine) {
   if (!l.text) return;
   if (l.levels || l.filter !== 'none' || l.adj.some(Boolean)) {
     warnings.add('调色或滤镜处理过的文字将导出为像素图层');
     return;
   }
   let data = l.psdText;
-  if (data?.orientation === 'vertical' || data?.textOnPath) {
-    // ag-psd cannot safely write vertical type or reconstruct path resources.
-    warnings.add('竖排或路径文字将导出为像素图层，请用光屿项目保留原文字');
-    return;
+  const warning=pathTypeWarning(data,engine);
+  if(warning) {
+    warnings.add(warning);
+    if(isPathType(data)&&data.orientation!=='vertical')storePathTypeMetadata(l,item,warnings);
+    return
   }
   if (!data) data=initialTypeData(l);
   const m = fromLocal({ ...l, x:item.left, y:item.top }).multiply(new DOMMatrix(data.transform));
-  item.text = { ...data, style:psdExportStyle(data.style),
-    styleRuns:data.styleRuns?.map(r=>({...r,style:psdExportStyle(r.style)})), transform: [m.a,m.b,m.c,m.d,m.e,m.f] };
+  const style=engine?s=>s:psdExportStyle;
+  item.text = { ...data, style:style(data.style),
+    styleRuns:data.styleRuns?.map(r=>({...r,style:style(r.style)})), transform: [m.a,m.b,m.c,m.d,m.e,m.f] };
 }
 
 // Font lookups are scoped to names in the document and stay on this Mac.

@@ -85,12 +85,12 @@ async function run(){
       const workspace=await exportWorkspacePSD([doc,other]);
       check(workspace.report.length===2&&workspace.warnings.length===1,'per-board diagnostics');
       const unsupported=agPsd.writePsd({width:8,height:6,children:[
-        {name:'底图',canvas:base},{name:'待复核',adjustment:{type:'vibrance',vibrance:10,saturation:5}}
+        {name:'底图',canvas:base},{name:'待复核',adjustment:{type:'photo filter',density:.55}}
       ]},{noBackground:true});
       const parsed=await importPSD(unsupported,'预警');
       check(parsed.report.some(r=>r.id===parsed.doc.layers[1].id&&r.path==='待复核'),'import warning target');
       const copy=agPsd.readPsd(await (await exportPSD(parsed.doc)).blob.arrayBuffer());
-      check(copy.children[1].adjustment.vibrance===10,'unsupported parameter preservation');
+      check(copy.children[1].adjustment.density===.55,'unsupported parameter preservation');
       const lev={name:'原生色阶',adjustment:{type:'levels',channels:[{shadowInput:40,highlightInput:210}]}};
       const levelFile=agPsd.writePsd({width:8,height:6,children:[original.children[0],lev]},{noBackground:true});
       const levels=await importPSD(levelFile,'色阶');

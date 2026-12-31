@@ -12,8 +12,8 @@ function pickAlpha(source, point, matrix) {
   return g.getImageData(0, 0, 1, 1).data[3] / 255;
 }
 
-function* pickCandidates(p, textOnly) {
-  if (doc.psdArtboard?.hidden || p.x<0 || p.y<0 || p.x>=doc.w || p.y>=doc.h) return;
+function* pickCandidates(p, textOnly, target=doc) {
+  if (target.psdArtboard?.hidden || p.x<0 || p.y<0 || p.x>=target.w || p.y>=target.h) return;
   // Sample the actual board pixel at this position. Subpixel interpolation
   // here can make the transparent side of a clipping edge clickable.
   const point={x:Math.floor(p.x),y:Math.floor(p.y)};
@@ -67,11 +67,11 @@ function* pickCandidates(p, textOnly) {
     }
     if (alpha>0) yield {layer:l,alpha};
   }
-  yield* pickTree(layerTree(doc.layers),1);
+  yield* pickTree(layerTree(target.layers),1);
 }
 
-function hitLayers(p) {
-  return Array.from(pickCandidates(p,false), c=>c.layer);
+function hitLayers(p, target=doc) {
+  return Array.from(pickCandidates(p,false,target), c=>c.layer);
 }
 function hit(p, options={}) {
   let fallback;

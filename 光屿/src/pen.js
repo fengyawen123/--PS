@@ -6,6 +6,7 @@ const penHasDraft=()=>penDrawing()&&penState.draft.length>(penState.extend?.leng
 const penKnot=({x,y})=>({x,y,ix:x,iy:y,ox:x,oy:y});
 const penNear=(a,b,r=7)=>Math.hypot(a.x-b.x,a.y-b.y)*zoom<=r;
 const penUsable=l=>l?.vector?.points?.length>=2&&layerVisible(l)&&!layerLocked(l)&&!doc.psdArtboard?.hidden;
+const directPath=()=>pickedId===id&&penUsable(cur());
 function penTransform(points,m){
  const map=(x,y)=>m.transformPoint({x,y});
  return points.map(p=>{
@@ -51,7 +52,7 @@ function penCommand(k){
   if(k==='undo'&&penDrawing()){penUndo();return true}
   if(k==='redo'&&penState.redo.length){penUndo(true);return true}
   if(k==='deselect'&&penDrawing()){penCancel();params();return true}
-  if(penDrawing()&&['save','export','psd','boardBatch','open','new','place'].includes(k))return !penFinish(false)
+  if(penDrawing()&&['save','export','psd','boardBatch','place'].includes(k))return !penFinish(false)
  }
  return false
 }
@@ -69,7 +70,13 @@ function penParams(){
    btn('penBack','Undo2','删除最后一个锚点 (⌫)')+
    btn('penCancel','X','取消路径 (Esc)')+'<span class="penHint">'+penState.draft.length+' 个锚点</span>'
  }
- if(!penUsable(cur()))return '<span class="penHint">单击选择路径或形状 · 拖动锚点和方向手柄</span>';
+ if(!directPath()){
+  const l=cur(),active=pickedId===id&&canPickLayer(l);
+  const help=!active?'单击选层，选中形状可编辑锚点':
+   l.text?'双击改字，拖动移动，拖角缩放':smartLayer(l)?'双击编辑内容，拖动移动，拖角缩放':
+   '单击选层，拖动移动，拖角缩放';
+  return '<span class="directHint">'+help+'</span>'+(active?'<span class="penHint">选中路径后可拖动锚点</span>':'')
+ }
  const close=cur().vector.closed;
  const edit=btn('penToggle',close?'Minus':'Circle',close?'断开首尾锚点':'连接首尾锚点',close?'开放路径':'闭合路径')+
   (!close?btn('penExtend','PenNib','从选中的端点继续绘制，默认从末端开始','续画'):'');
@@ -107,7 +114,7 @@ function penAction(k){
   if(k==='penCancel'){penCancel();params()}
   return
  }
- if(tool!=='direct'||!penUsable(cur()))return;
+ if(tool!=='direct'||!directPath())return;
  const l=cur(),i=penSelection(),v=l.vector,pts=v.points.map(p=>({...p})),n=pts.length;
  if(k==='penExtend'&&!v.closed){
   let draft=penTransform(pts,fromLocal(l));
@@ -155,7 +162,8 @@ function penKey(e){
    penTranslate(pts[penSelection()],dx,dy);
    penEdit(l,penTransform(pts,fromLocal(l).inverse()),l.vector.closed,'微调锚点')
   }else return false
- }else if(!del)return false;
+ }else if(tool==='direct'&&k==='escape'&&pickedId===id)directClear();
+ else if(!del)return false;
  // Backspace without a selected point must never delete the active layer.
  e.preventDefault();return true
 }
@@ -226,7 +234,36 @@ function penEdit(l,points,closed,label,source=l){
  if(label)commit(label);else draw();
  return true
 }
-function penDown(e,p,d){
+function directClear(){
+ pickedId=null;handles=false;penState.anchor=null;bounds();penRefresh()
+}
+// Prefer the visible layer under the pointer. A thin vector edge above it
+// gets a screen-space tolerance, including just outside the layer bitmap.
+function directHit(p,cycle){
+ if(!inside(p,{x:0,y:0,w:doc.w,h:doc.h}))return {};
+ if(cycle){
+  const stack=hitLayers(p);
+  if(!stack.length)return {};
+  return {layer:stack[(stack.indexOf(cur())+1)%stack.length]}
+ }
+ const layer=hit(p),r=7/zoom;
+ for(let i=doc.layers.length-1;i>=0;i--){
+  const l=doc.layers[i];
+  // A shape that failed the normal pixel hit must not bypass its mask.
+  const maskedOut=l!==layer&&(l.psdClipping||l.mask&&!l.maskDisabled||
+   l.groups?.some(f=>!f.opacity||f.clipping||f.mask&&!f.maskDisabled));
+  if(!maskedOut&&penUsable(l)&&l.alpha&&
+     p.x>=l.x-r&&p.x<=l.x+l.w+r&&p.y>=l.y-r&&p.y<=l.y+l.h+r){
+   const points=penTransform(l.vector.points,fromLocal(l));
+   const j=points.findIndex(a=>penNear(a,p));
+   if(j>=0)return {layer:l,points,target:{i:j,key:'anchor'}};
+   if(l===layer||penSegment(points,l.vector.closed,p))return {layer:l}
+  }
+  if(l===layer)break
+ }
+ return {layer}
+}
+function penDown(e,p,d,h=-1){
  if(doc.psdArtboard?.hidden)return toast('请先显示画板');
  if(tool==='pen'){
   const s=penState;
@@ -241,16 +278,20 @@ function penDown(e,p,d){
   s.draft=first?s.draft.map(a=>({...a})):[...s.draft,penKnot(penSnap(s.draft.at(-1),p,e.shiftKey))];
   penLayout();return
  }
- const selected=cur();
- let points=penUsable(selected)?penTransform(selected.vector.points,fromLocal(selected)):null;
+ let selected=cur();
+ let points=directPath()?penTransform(selected.vector.points,fromLocal(selected)):null;
  let target=points&&penTarget(points,selected.vector.closed,p);
  if(!target){
-  // Vector outlines remain selectable even with no fill or a very fine stroke.
-  const layer=doc.layers.findLast(l=>penUsable(l)&&
-   (penSegment(penTransform(l.vector.points,fromLocal(l)),l.vector.closed,p)||
-    (inside(p,l)&&pickAlpha(masked(l),p,fromLocal(l))>0)));
-  if(layer&&layer!==selected)selectOnCanvas(layer);
-  penState.anchor=null;penRefresh();return
+  const resize=h>=0&&!e.altKey;
+  const match=resize?{layer:selected}:directHit(p,e.altKey);
+  if(!match.layer)return directClear();
+  selected=match.layer;penState.anchor=null;
+  if(selected!==cur()||pickedId!==id)selectOnCanvas(selected);
+  else penRefresh();
+  // A first press can grab a corner of an unselected path. A first click
+  // on its edge only selects it; adding a knot requires a visible path.
+  if(!match.target)return beginLayerTransform(d,h,resize,[selected]);
+  points=match.points;target=match.target
  }
  let {i,key,t}=target;
  if(key==='segment'){
@@ -261,7 +302,7 @@ function penDown(e,p,d){
  }
  penState.anchor={id,i};penState.hover=null;
  const convert=key==='anchor'&&e.altKey;
- drag={...d,kind:'penDirect',i,key,points,convert,source:{...selected},layer:selected};
+ drag={...d,p,kind:'penDirect',i,key,points,convert,source:{...selected},layer:selected};
  if(key==='segment'||convert){
   if(convert)points[i]=penKnot(points[i]);
   drag.changed=penEdit(selected,penTransform(points,fromLocal(selected).inverse()),selected.vector.closed,null,drag.source)
@@ -278,8 +319,13 @@ function penMotion(e,p,d){
    if(first)stage.style.cursor='pointer';
    penLayout()
   }else if(tool==='direct'){
-   const l=cur(),t=penUsable(l)&&penTarget(penTransform(l.vector.points,fromLocal(l)),l.vector.closed,p);
-   stage.style.cursor=t?t.key==='segment'?'copy':'move':'default'
+   const l=cur(),t=directPath()&&penTarget(penTransform(l.vector.points,fromLocal(l)),l.vector.closed,p);
+   if(t)stage.style.cursor=t.key==='segment'?'copy':'move';
+   else{
+    const h=handle(p);
+    if(h>=0)cursor(h);
+    else if(pickedId===id&&inside(p,l)&&canPickLayer(l))stage.style.cursor='move'
+   }
   }
   return
  }
@@ -313,7 +359,7 @@ function penUp(d,cancel){
   else penState.redo=[];
   penRefresh();return
  }
- if(cancel){Object.assign(d.layer,d.source);draw();return}
+ if(cancel){Object.assign(d.layer,d.source);penState.anchor=null;draw();params();return}
  if(d.changed)commit(d.key==='segment'?'插入锚点':d.convert?'转换锚点':d.key==='anchor'?'移动锚点':'调整方向手柄')
 }
 
@@ -327,7 +373,7 @@ function penLayout(){
  }
  const drawing=penDrawing(),l=cur();
  if(s.anchor?.id!==id)s.anchor=null;
- if(compare||inlineEdit||!drawing&&(tool!=='direct'||!penUsable(l))){
+ if(compare||inlineEdit||!drawing&&(tool!=='direct'||!directPath())){
   if(s.overlay)s.overlay.hidden=true;
   return
  }

@@ -6,3 +6,9 @@ body.smartEditing{grid-template-rows:56px 40px 46px minmax(0,1fr) 30px}
 #smartBar button{height:28px;flex-shrink:0}
 #smartBar button.primary{background:var(--accent);color:#15312b;font-weight:600}
 @media(max-width:720px){#smartBar small{display:none}}
+#smartBar .smartTrail{display:flex;align-items:center;flex:1;min-width:0;gap:5px;overflow-x:auto;scrollbar-width:none}
+#smartBar .smartTrail span{flex:none;color:var(--sub);font-size:16px}
+#smartBar .smartTrail :is(b,button){display:block;white-space:nowrap;flex:none;max-width:min(210px,24vw);text-overflow:ellipsis;overflow:hidden;padding:0 7px}
+#smartBar .smartTrail button{color:#b9d1cb;font-size:12px}
+#smartBar .smartTrail button:hover{color:var(--accent);background:#ffffff0c}
+@media(max-width:970px){#smartBar small{display:none}#smartBar{gap:5px;padding:0 8px}}

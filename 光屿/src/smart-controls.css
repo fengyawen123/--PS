@@ -1,0 +1,33 @@
+.smartProperties [data-a=smartEffects]{grid-column:1/-1;color:var(--fg)}
+dialog:has(#smartLook){width:min(906px,94vw)}
+#smartLook{display:grid;grid-template-columns:minmax(0,1fr) 294px;gap:20px;align-items:start;font-size:12px;min-width:0}
+#smartLook .soCanvas{display:grid;place-items:center;background:repeating-conic-gradient(#303337 0 25%,#393c40 0 50%) 0/20px 20px;border:1px solid #ffffff12;border-radius:7px;overflow:hidden}
+#soPreview{max-width:100%;max-height:55vh;height:auto;touch-action:none}
+#smartLook small{display:block;color:var(--sub);font-size:12px;line-height:1.6}
+#smartLook small.soWarning{color:#f3c279}
+#smartLook :is(.soTools,.soTitle,.soAdd){display:flex;align-items:center;justify-content:space-between;gap:10px}
+#smartLook .soTools{padding-top:8px}
+#smartLook .soOptions{max-height:min(61vh,480px);overflow:auto;min-width:0;padding:0 4px}
+#smartLook h3{margin:0;font-size:13px}
+#smartLook .soTitle{border-top:1px solid var(--border);margin:16px 0 12px;padding-top:14px}
+#smartLook #soWarp,#smartLook #soSettings,#smartLook #soStack{display:grid;gap:8px;margin-top:10px}
+#smartLook #soStack{max-height:132px;overflow:auto;gap:3px}
+#smartLook .soItem{display:flex;align-items:center;gap:2px;padding:2px;border-radius:5px;background:#ffffff07;color:#c2c7ce}
+#smartLook .soItem.selected{background:#31423f;color:var(--accent)}
+#smartLook .soItem button{min-width:26px;height:26px;padding:0 5px}
+#smartLook .soName{flex:1;overflow:hidden;text-overflow:ellipsis;display:block;text-align:left}
+#smartLook .soRange{display:grid;grid-template-columns:72px minmax(0,1fr) 65px;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+#smartLook .soRange input[type=range]{grid-column:auto;min-width:0}
+#smartLook .soRange select{grid-column:2/-1}
+#smartLook .soWarpMode label[hidden]{display:none}
+#fields #smartLook .soRange input,#fields #smartLook select{width:100%;height:29px}
+#smartLook .soAdd select{flex:1}
+#smartLook #soAdd{color:var(--accent)}
+#smartLook .soWarpMode{display:flex;gap:10px;align-items:center}
+#smartLook .soWarpMode select{flex:1}
+#smartLook :is(label,.soTools){color:#c8ccd2}
+#smartLook input:invalid{border-color:#ff9494}
+@media(max-width:730px){#smartLook{grid-template-columns:minmax(0,1fr)}#soPreview{max-height:32vh}#smartLook .soOptions{max-height:34vh}}
+.soFilterEntry{display:grid;gap:6px;margin-bottom:14px;color:var(--sub)}
+.soFilterEntry button{color:var(--accent);border:1px solid var(--border)}
+.soFilterEntry small{font-size:11px}

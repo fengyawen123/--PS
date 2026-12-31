@@ -30,7 +30,9 @@ function startInline(l,point) {
     else i=doc.layers.length;
     doc.layers.splice(i,0,l);
   }
-  id=l.id;pickedId=id;handles=showLayerControls;leaveMask();rect=null;compare=false;tool='move';space=false;
+  id=l.id;pickedId=id;handles=showLayerControls;leaveMask();rect=null;compare=false;
+  if(tool!=='direct')tool='move';
+  space=false;
   revealLayer(l);
   const field=document.createElement('textarea');
   field.id='inlineText';field.rows=1;field.wrap='off';field.spellcheck=false;
@@ -41,6 +43,7 @@ function startInline(l,point) {
   bar.id='typeOptions';
   const toggle=(key,label,mark)=>'<label class="typeToggle" title="'+label+'"><input id="'+key+'" type="checkbox" aria-label="'+label+'"><b>'+mark+'</b></label>';
   bar.innerHTML='<div class="typeSettings">'+icon('Type',18)+
+    (isPathType(l.psdText)?pathTypeControls(l.psdText):'')+
     '<select id="typeFont" aria-label="字体" title="字体">'+opts(psdTextFonts(l),l.text.font)+'</select>'+
     '<label>字号<input type="number" id="typeSize" min="1" max="3000" step="any" required></label>'+
     '<label>字距<input type="number" id="typeSpacing" min="-500" max="500" step="any" required></label>'+
@@ -104,8 +107,14 @@ function syncTypeSettings(s){
   $('#typeAlign').value=t.align;
   const {selectionStart:a,selectionEnd:b,value}=s.field;
   const mixed=a!==b&&typeRunAt(s.ranges.styleRuns,a)!==typeRunAt(s.ranges.styleRuns,b-1);
+  if(s.pathGlyphs){
+    const offset=$('#typePathOffset');
+    if(offset!==document.activeElement)offset.value=s.ranges.pathOffset??0;
+    if($('#typePathFull'))$('#typePathFull').checked=!!s.ranges.pathFull;
+    $('#typePathReverse').checked=s.ranges.pathReverse??!!s.ranges.textPath?.data?.pathData?.reversed
+  }
   const scope=a!==b&&b-a<value.length?'选中文字':'整层文字';
-  $('#typeNote').textContent=psdLocalFaces.get(t.face)===null?'本机缺少当前字体':
+  $('#typeNote').textContent=s.pathGlyphs&&s.lines.overflow?'文字超出路径':psdLocalFaces.get(t.face)===null?'本机缺少当前字体':
     scope+(mixed?' · 混合样式':' · ⌘Enter 完成');
 }
 function updateInline(event){

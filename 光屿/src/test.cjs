@@ -34,7 +34,14 @@ await a('add');await tool('brush');await drag(350,350,550,350);assert.deepEqual(
 await tool('erase');await drag(410,350,490,350);assert.equal(await ev('ctx(cur().src).getImageData(...Object.values(pt({clientX:450,clientY:350})),1,1).data[3]'),0);
 await a('undo');await a('redo');
 await tool('shape');await drag(300,300,450,400);await tool('select');await drag(320,320,360,360);await a('copy');console.log(await state());
-await tool('crop');await drag(330,330,700,550);await a('apply');console.log(await state());assert.equal((await state())[0],577);await a('undo');assert.equal((await state())[0],1536);await a('redo');
+await tool('crop');
+// Fit changes with the available height, including the document strip.
+// Check both crop dimensions against the image as actually displayed.
+const frame=await p.locator('#image').boundingBox();
+const x=px=>Math.round((px-frame.x)*1536/frame.width),y=px=>Math.round((px-frame.y)*1024/frame.height);
+await drag(330,330,700,550);await a('apply');console.log(await state());
+assert.deepEqual((await state()).slice(0,2),[x(700)-x(330),y(550)-y(330)]);
+await a('undo');assert.equal((await state())[0],1536);await a('redo');
 await open(dir+'/test.png',true);console.log(await state());
 await open(dir+'/test.gy');assert.equal((await state())[3],'SUMMIT');assert.equal((await state())[2],4);await snap(5);
 await c('#handles');await drag(560,245,630,265);await a('undo');await a('redo');await a('eye');await a('undo');

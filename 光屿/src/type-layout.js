@@ -12,7 +12,7 @@ function initialTypeData(layer,fresh=false){
    style:{...psdTextStyle(t),autoLeading:true}}
 }
 function editablePointType(d){
- return d&&d.orientation!=='vertical'&&d.shapeType!=='box'&&!d.textOnPath&&(!d.warp?.style||d.warp.style==='none')
+ return d&&d.orientation!=='vertical'&&(isPathType(d)||d.shapeType!=='box'&&!d.textOnPath&&d.textPath?.data?.type!==2)&&(!d.warp?.style||d.warp.style==='none')
 }
 function typeRunAt(runs,index){
  let offset=0;
@@ -82,6 +82,9 @@ function changeTypeStyle(data,style,key,value){
 }
 
 function formatTypeRange(data,key,value,start,end){
+ if(key==='typePathOffset')return {...data,pathOffset:Number(value)};
+ if(key==='typePathFull')return {...data,pathFull:!!value};
+ if(key==='typePathReverse')return {...data,pathReverse:!!value};
  const text=data.text.replace(/[\u0003\r]/g,'\n');
  if(key==='typeAlign'||key==='typeLeading'){
   // Paragraph styles include the terminating return, not the next paragraph.
@@ -151,6 +154,7 @@ function typeX(line,index){
 function typeHit(s,event){
  const rect=stage.getBoundingClientRect();
  const p=s.typeMatrix.inverse().transformPoint({x:event.clientX-rect.left,y:event.clientY-rect.top});
+ if(s.pathGlyphs)return pathTypeHit(s,p);
  const dist=l=>Math.abs(p.y-(l.top+l.bottom)/2);
  const l=s.lines.reduce((a,b)=>dist(a)<dist(b)?a:b);
  let lo=l.start,hi=l.end;
@@ -209,6 +213,7 @@ function paintTypeSelection(s){
  if(!s.typeMatrix)return;
  const a=s.field.selectionStart,b=s.field.selectionEnd;
  const width=Math.max(.4,1.5/Math.max(.01,Math.hypot(s.typeMatrix.a,s.typeMatrix.b)));
+ if(s.pathGlyphs)return paintPathSelection(s,a,b,width);
  for(const line of s.lines){
   if(a>line.end||b<line.start)continue;
   const left=typeX(line,a),right=typeX(line,b);
@@ -222,6 +227,8 @@ function paintTypeSelection(s){
 function placeTypeSelection(s,matrix){
  const {field,l,overlay}=s,data=l.psdText||s.ranges;
  if(!field.value||!editablePointType(data)||field.value.length>16384||!Array.isArray(data.transform))return false;
+ if(isPathType(data))return placePathSelection(s,data,matrix);
+ s.pathGlyphs=null;
  if(s.measuredData!==data){
   s.lines=measurePointText(data);s.measuredData=data
  }

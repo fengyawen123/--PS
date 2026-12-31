@@ -38,14 +38,12 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
     }
     var window: NSWindow!
     var web: WKWebView!
-    var pendingURL: URL?
+    private(set) var pendingFiles: [(url: URL, place: Bool, batch: Bool)] = []
+    private var delivering = false
     var ready = false
     var closing = false
     var processing = false
-    var status = ""
     let recovery = RecoveryStore()
-    var recoveryID = ""
-    var parentName:String?
     var interrupted = false
     var entry: URL { Bundle.main.url(forResource: "Editor", withExtension: "html")! }
 
@@ -76,22 +74,45 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
         web.loadFileURL(entry,allowingReadAccessTo:entry)
     }
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let url = urls.first(where: {$0.isFileURL && extensions.contains($0.pathExtension.lowercased())}) else { return }
-        pendingURL = url
-        if ready { deliverURL() }
+        enqueueFiles(urls)
     }
-    func deliverURL(){
-        guard let url = pendingURL, !processing else { return }
-        pendingURL = nil
-        window.makeKeyAndOrderFront(nil)
-        do {
-            let file = try readFile(url)
-            web.callAsyncJavaScript("await receiveDesktopFile(file)",arguments:["file":file],in:nil,in:.page) { result in
-                if case let .failure(error) = result { self.report(error.localizedDescription) }
+    func enqueueFiles(_ urls: [URL], place: Bool = false) {
+        let files = urls.filter { $0.isFileURL && extensions.contains($0.pathExtension.lowercased()) }
+        guard !files.isEmpty else { return }
+        let batch = files.count > 1 || !pendingFiles.isEmpty
+        pendingFiles.append(contentsOf: files.map { ($0, place, batch) })
+        if ready { window.makeKeyAndOrderFront(nil) }
+        deliverFiles()
+    }
+    // Finder may send separate events before WebKit is ready or while an
+    // earlier batch is loading. Keep only one encoded file in transit.
+    private func deliverFiles() {
+        guard ready, !delivering, !processing, !closing, !pendingFiles.isEmpty else { return }
+        delivering = true
+        Task {
+            defer { delivering = false }
+            while ready, !processing, !closing, let item = pendingFiles.first {
+                do {
+                    var file: [String: Any] = try await Task.detached(priority: .userInitiated) {
+                        try self.readFile(item.url)
+                    }.value
+                    guard ready, !closing else { return }
+                    file["batch"] = item.batch || pendingFiles.count > 1
+                    // Retry inside the same WebKit request while a dialog or a
+                    // gesture blocks opening, without resending a large PSD.
+                    _ = try await web.callAsyncJavaScript("""
+                    while ((await receiveFinderFile(file, place)) === false) {
+                        await new Promise(resolve => setTimeout(resolve, 200));
+                    }
+                    """, arguments:["file":file,"place":item.place], contentWorld:.page)
+                } catch {
+                    if ready { report("无法打开“"+item.url.lastPathComponent+"”\n"+error.localizedDescription) }
+                }
+                pendingFiles.removeFirst()
             }
-        } catch { report(error.localizedDescription) }
+        }
     }
-    func readFile(_ url:URL) throws -> [String:String] {
+    nonisolated func readFile(_ url:URL) throws -> [String:String] {
         let attr = try url.resourceValues(forKeys:[.fileSizeKey,.isRegularFileKey])
         guard attr.isRegularFile == true, (attr.fileSize ?? 0) <= maxBytes else {
             throw NSError(domain:"Editor",code:1,userInfo:[NSLocalizedDescriptionKey:"请选择不超过 128 MB 的本地文件。"])
@@ -99,47 +120,50 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
         let data = try Data(contentsOf:url,options:[.mappedIfSafe])
         return ["data":data.base64EncodedString(),"name":url.lastPathComponent]
     }
-    func confirmClose() -> Bool {
-        if window.attachedSheet != nil || processing { NSSound.beep(); return false }
-        if !window.isDocumentEdited { return true }
+    private func confirmDocumentClose(_ title: String, smart: Bool) -> String {
+        #if TEST_HOST
+        return "cancel"
+        #else
         let alert = NSAlert()
-        if let parentName {
-            alert.messageText = "应用智能对象并保存“"+parentName+"”？"
-            alert.informativeText = "关闭将同时结束智能对象和父项目的编辑。选择全部放弃也会删除该项目的恢复副本。"
+        if smart {
+            alert.messageText = "应用所有智能对象并保存“"+title+"”？"
+            alert.informativeText = "关闭将同时结束所有嵌套对象和主项目的编辑。选择全部放弃也会删除该项目的恢复副本。"
             alert.addButton(withTitle:"应用并保存项目")
         } else {
-            alert.messageText = "保存对“"+status+"”的修改？"
+            alert.messageText = "保存对“"+title+"”的修改？"
             alert.informativeText = "保存光屿项目可保留图层、文字和蒙版。选择不保存会删除该项目的恢复副本。"
             alert.addButton(withTitle:"保存项目")
         }
         alert.addButton(withTitle:"取消").keyEquivalent="\u{1b}"
-        alert.addButton(withTitle:parentName == nil ? "不保存" : "全部放弃")
+        alert.addButton(withTitle:smart ? "全部放弃" : "不保存")
         switch alert.runModal() {
-        case .alertThirdButtonReturn:
-            do {
-                if !recoveryID.isEmpty {try recovery.discardOnClose(recoveryID)}
-            } catch {report(error.localizedDescription);return false}
-            window.isDocumentEdited = false
-            return true
-        case .alertFirstButtonReturn:
-            if !closing {
-                closing = true
-                web.callAsyncJavaScript("return await save(true)",arguments:[:],in:nil,in:.page) { result in
-                    self.closing = false
-                    if case .success(let value) = result, value as? Bool == true {
-                        self.window.isDocumentEdited = false
-                        NSApp.terminate(nil)
-                    }
-                }
-            }
-            return false
-        default: return false
+        case .alertFirstButtonReturn: return "save"
+        case .alertThirdButtonReturn: return "discard"
+        default: return "cancel"
         }
+        #endif
     }
-    func windowShouldClose(_ sender: NSWindow) -> Bool { confirmClose() }
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // Closing the single window and quitting must check every tab.
+        if !closing { NSApp.terminate(nil) }
+        return false
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
-        window == nil || confirmClose() ? .terminateNow : .terminateCancel
+        guard window != nil, ready else { return .terminateNow }
+        guard !closing, window.attachedSheet == nil, !processing else {
+            NSSound.beep()
+            return .terminateCancel
+        }
+        closing = true
+        web.callAsyncJavaScript("return await prepareDocumentQuit()", arguments:[:], in:nil, in:.page) { result in
+            let approved = (try? result.get() as? Bool) == true
+            if case .failure(let error) = result { self.report(error.localizedDescription) }
+            self.closing = false
+            sender.reply(toApplicationShouldTerminate:approved)
+            if !approved { self.deliverFiles() }
+        }
+        return .terminateLater
     }
     func report(_ msg:String) {
         let a = NSAlert()
@@ -148,7 +172,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
         a.runModal()
     }
     @objc func command(_ sender:NSMenuItem) {
-        guard let key = sender.representedObject as? String, ready else { return }
+        guard let key = sender.representedObject as? String, ready, !closing else { return }
         web.callAsyncJavaScript("desktopCommand(key)",arguments:["key":key],in:nil,in:.page) { result in
             if case .failure(let e) = result { self.report(e.localizedDescription) }
         }
@@ -166,7 +190,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
         app.addItem(.separator())
         app.addItem(withTitle:"隐藏光屿",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
         app.addItem(withTitle:"退出光屿",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
-        let shortcuts = ["new":"n","open":"o","save":"s","export":"S","psd":"P","undo":"z","redo":"Z","add":"N","transform":"t","groupLayers":"g","ungroupLayers":"G","fit":"0","actual":"1","copy":"j","deselect":"d","selectAll":"a","maskInvert":"i","levels":"l"]
+        let shortcuts = ["new":"n","open":"o","closeDocument":"w","save":"s","export":"S","psd":"P","undo":"z","redo":"Z","add":"N","transform":"t","groupLayers":"g","ungroupLayers":"G","fit":"0","actual":"1","copy":"j","deselect":"d","selectAll":"a","maskInvert":"i","levels":"l"]
         for group in menus {
             guard let title = group["title"] as? String, let items = group["items"] as? [[String]] else { continue }
             let menu = submenu(title)
@@ -183,6 +207,11 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
                     mi.keyEquivalent="0"
                     mi.keyEquivalentModifierMask=[.command,.shift]
                 }
+                if it[0]=="nextDocument" || it[0]=="previousDocument" {
+                    // AppKit matches the shifted character for punctuation.
+                    mi.keyEquivalent=it[0]=="nextDocument" ? "}" : "{"
+                    mi.keyEquivalentModifierMask=[.command,.shift]
+                }
                 if key != key.lowercased() { mi.keyEquivalentModifierMask = [.command,.shift] }
             }
             if title == "编辑" {
@@ -195,19 +224,19 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
         let win = submenu("窗口")
         win.addItem(withTitle:"最小化",action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
         win.addItem(withTitle:"缩放",action:#selector(NSWindow.performZoom(_:)),keyEquivalent:"")
-        win.addItem(withTitle:"关闭",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
+        win.addItem(withTitle:"关闭窗口",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w").keyEquivalentModifierMask=[.command,.option]
         NSApp.windowsMenu = win
         NSApp.mainMenu = main
     }
-    func openPanel() -> NSOpenPanel {
+    func openPanel(multiple: Bool = true) -> NSOpenPanel {
         let p = NSOpenPanel()
         p.allowedContentTypes = extensions.compactMap { $0 == "gy" ? projectType : UTType(filenameExtension:$0) }
-        p.allowsMultipleSelection = false
+        p.allowsMultipleSelection = multiple
         return p
     }
     func webView(_ webView:WKWebView,runOpenPanelWith parameters:WKOpenPanelParameters,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping ([URL]?)->Void) {
-        let panel = openPanel()
-        if let type = UTType(filenameExtension:"psb") {panel.allowedContentTypes.append(type)}
+        let panel = openPanel(multiple:parameters.allowsMultipleSelection)
+        if !parameters.allowsMultipleSelection, let type = UTType(filenameExtension:"psb") {panel.allowedContentTypes.append(type)}
         panel.beginSheetModal(for:window) { completionHandler($0 == .OK ? panel.urls : nil) }
     }
     func webView(_ webView:WKWebView,runJavaScriptAlertPanelWithMessage message:String,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping ()->Void){
@@ -241,9 +270,9 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
         case "ready":
             ready = true
             buildMenus(body["menus"] as? [[String:Any]] ?? [])
-            reply(["interrupted":interrupted,"opening":pendingURL != nil],nil)
+            reply(["interrupted":interrupted,"opening":!pendingFiles.isEmpty],nil)
             interrupted = false
-            deliverURL()
+            deliverFiles()
             #if TEST_HOST
             runSmokeTests(self)
             #endif
@@ -264,23 +293,26 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
                   names.allSatisfy({ $0.count<=255 }) else {reply(nil,"字体名称无效"); return}
             reply(lookupFaces(names),nil)
         case "state":
-            parentName = body["parentName"] as? String
-            recoveryID = body["recoveryID"] as? String ?? ""
-            status = body["title"] as? String ?? "光屿"
+            let status = body["title"] as? String ?? "光屿"
             window.title = status+" — 光屿"
             window.isDocumentEdited = body["dirty"] as? Bool ?? false
             reply(true,nil)
         case "fullscreen":
             window.toggleFullScreen(nil); reply(true,nil)
+        case "confirmDocumentClose":
+            reply(confirmDocumentClose(body["title"] as? String ?? "未命名",smart:body["smart"] as? Bool ?? false),nil)
         case "open":
             #if TEST_HOST
-            reply(NSNull(),nil)
+            reply(false,nil)
             #else
-            let panel = openPanel()
+            guard !closing, window.attachedSheet == nil else { reply(false,nil); return }
+            let panel = openPanel(multiple:true)
+            let place = body["place"] as? Bool ?? false
+            if place { panel.allowedContentTypes.removeAll { $0 == projectType } }
             panel.beginSheetModal(for:window) { response in
-                guard response == .OK, let url = panel.url else { reply(NSNull(),nil);return }
-                do {reply(try self.readFile(url),nil)}
-                catch { reply(nil,error.localizedDescription) }
+                guard response == .OK else { reply(false,nil); return }
+                self.enqueueFiles(panel.urls,place:place)
+                reply(true,nil)
             }
             #endif
         case "save":
@@ -315,7 +347,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
                     case .success(let data): reply(data,nil)
                     case .failure(let error): reply(nil,error.localizedDescription)
                     }
-                    self.deliverURL()
+                    self.deliverFiles()
                 }
             }
         default:reply(nil,"未知操作")

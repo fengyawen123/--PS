@@ -30,7 +30,7 @@ function contentBox(c){
 }
 function layerFrame(l){
  const {x,y,w,h}=l,full={x,y,w,h};
- if(l.text||(l.vector&&!l.psdSpecial)||l.psdSpecial?.placedLayer||l.psdAdjustment||drag?.kind==='paint'||drag?.kind==='mask')return full;
+ if(l.text||(l.vector&&!l.psdSpecial)||l.psdAdjustment||drag?.kind==='paint'||drag?.kind==='mask')return full;
  const src=masked(l),r=contentBox(src);
  if(!r||(!r.left&&!r.top&&r.right===src.width&&r.bottom===src.height))return full;
  const m=fromLocal(l),a=m.transformPoint({x:r.left,y:r.top}),b=m.transformPoint({x:r.right,y:r.bottom});
@@ -66,7 +66,8 @@ function layerInspector(panel,l){
  panel.innerHTML='<div id="layerInfo"><div class="infoTitle">'+icon(l.vector?'PenNib':l.text?'Type':'Layers',15)+'<b>'+kind+'图层</b><span>'+esc(l.name)+'</span></div>'+
   '<fieldset '+(locked?'disabled':'')+'>'+
   (smartLayer(l)?'<div class="smartProperties"><small>'+esc(l.psdSpecial.placedLayer.external?'外部链接':'嵌入内容')+' · '+smartInstances(l).length+' 个实例</small>'+
-   btn('smartEdit','Pencil','编辑智能对象的内部文档','编辑内容')+btn('smartReplace','RefreshCcw','从本地文件替换内容','替换内容')+'</div>':'')+
+   btn('smartEdit','Pencil','编辑智能对象的内部文档','编辑内容')+btn('smartReplace','RefreshCcw','从本地文件替换内容','替换内容')+
+   btn('smartEffects','Scaling','编辑该实例的变形与智能滤镜','变形与智能滤镜'+(l.psdSpecial.placedLayer.filter?.list?.length?' · '+l.psdSpecial.placedLayer.filter.list.length:''))+'</div>':'')+
   '<div class="infoTitle">变换 <small>像素</small></div>'+
   '<div class="infoGrid">'+field('w',1,24000)+btn('inspectRatio','Chain','锁定宽高比')+field('h',1,24000)+field('x',-120000,120000)+'<span></span>'+field('y',-120000,120000)+'</div>'+
   '<div class="infoButtons">'+btn('inspectLeft','RotateCcw','逆时针旋转图层 90°')+btn('inspectRight','RotateCw','顺时针旋转图层 90°')+btn('inspectFlip','FlipHorizontal2','水平翻转图层')+btn('inspectFlipY','FlipVertical2','垂直翻转图层')+

@@ -81,6 +81,7 @@ async function importPSD(buf, name, {embedded=false}={}) {
   const psdResources={resolutionInfo:resources.resolutionInfo};
   if (resources.iccProfile?.length) psdResources.icc=await blobData(new Blob([resources.iccProfile]));
   const children=file.children||[], artboards=children.filter(psdFrame);
+  readPathTypeMetadata(children);
   await psdMatchFonts(children);
   const outside=children.filter(i=>!i.artboard || !i.children);
   const count=()=>{if(++records>500)throw Error(psdLayerMessage)};
@@ -142,6 +143,7 @@ async function importPSD(buf, name, {embedded=false}={}) {
         }
         const note=psdAdjustmentNote(item.adjustment);
         if(note)warn(note);
+        if(item.placedLayer)for(const note of smartRenderNotes(item.placedLayer))warn(note);
         if(needsEffectReference(item.effects)||item.smartFilters)
           warn('图层样式或智能滤镜在光屿中的显示可能与原稿不同');
         const width=item.right-item.left, height=item.bottom-item.top;
@@ -232,6 +234,7 @@ async function importPSD(buf, name, {embedded=false}={}) {
   for(const a of artboards)readBoard(a,a.children);
   if(!artboards.length||outside.length)readBoard(null,outside,artboards.length>0);
   if(active<0)active=0;
+  rememberPathEngine(file,list);
   return {doc:list[active],boards:list,active,warnings:[...warnings],report:warnings.report};
 }
 
@@ -289,6 +292,7 @@ function writePSDFile(list,workspace) {
   if(records>500||total>psdMaxPixels)throw Error(psdLayerMessage);
   const canvas=cn(width,height), g=ctx(canvas);
   const out={width,height,canvas,children:[],imageResources:{}};
+  out.engineData=pathTypeEngine(list);
   const res=frames[0].psdResources;
   if(res?.resolutionInfo)out.imageResources.resolutionInfo=res.resolutionInfo;
   if(res?.icc)out.imageResources.iccProfile=psdStringBytes(res.icc);
@@ -325,7 +329,7 @@ function writePSDFile(list,workspace) {
     if(l.psdClipping)item.clipping=true;
     if(l.psdBlendClips!=null)item.blendClippendElements=l.psdBlendClips;
     if(l.psdAdjustment&&!l.psdChanged)item.adjustment=l.psdAdjustment;
-    if(l.text)psdWriteText(l,item,warnings);
+    if(l.text)psdWriteText(l,item,warnings,out.engineData);
     if(l.vector&&(!l.psdSpecial||l.psdChanged))writeVectorPSD(l,item);
     else if(l.psdSpecial)psdWriteSpecial(l,item,out,warnings);
     return item;
@@ -353,7 +357,7 @@ function writePSDFile(list,workspace) {
     const c=cn(b.w,b.h);paintStack(ctx(c),b);g.drawImage(c,left,top);c.width=c.height=0;
   }
   const bytes=agPsd.writePsdUint8Array(out,{
-    noBackground:true,compress:false,trimImageData:false,invalidateTextLayers:true
+    noBackground:true,compress:false,trimImageData:false,invalidateTextLayers:!out.engineData
   });
   if(bytes.byteLength>psdMaxBytes)throw Error(psdLimitMessage);
   return {blob:new Blob([bytes],{type:'image/vnd.adobe.photoshop'}),warnings:[...warnings],report:warnings.report};

@@ -1,4 +1,4 @@
-/* ag-psd 34.4.2 (browser bundle, unmodified)
+/* ag-psd 34.4.2 (browser bundle, Guangyu patch: write actual ObAr point counts)
 The MIT License (MIT)
 
 Copyright (c) 2016 Agamnentzar
@@ -5973,7 +5973,7 @@ function readOSType(reader, type, includeClass, depth) {
             return (0, psdReader_1.readBytes)(reader, length);
         }
         case 'ObAr': { // Object array
-            (0, psdReader_1.readInt32)(reader); // version: 16
+            (0, psdReader_1.readInt32)(reader); // number of values per component
             (0, psdReader_1.readUnicodeString)(reader); // name: ''
             readAsciiStringOrClassId(reader); // classID: 'rationalPoint'
             const length = (0, psdReader_1.readInt32)(reader);
@@ -6112,7 +6112,12 @@ function writeOSType(writer, type, value, key, extType, root) {
             (0, psdWriter_1.writeBytes)(writer, value);
             break;
         case 'ObAr': { // Object array
-            (0, psdWriter_1.writeInt32)(writer, 16); // version
+            // ObAr starts with the number of objects, not a descriptor version.
+            // The default 4x4 envelope has 16, but e.g. a flag has only 8.
+            const count = value.length ? value[0].values.length : 0;
+            if (value.some(item => item.values.length !== count))
+                throw new Error(`Mismatched object array lengths: ${key}`);
+            (0, psdWriter_1.writeInt32)(writer, count);
             (0, psdWriter_1.writeUnicodeStringWithPadding)(writer, ''); // name
             const type = (0, helpers_1.ownValue)(ObArTypes, key);
             if (!type)

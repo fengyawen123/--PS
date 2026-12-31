@@ -71,7 +71,9 @@ function moveToolDown(e,point,pixel,h,d){
   }else pickMembers(unit,l)
  }
  if(!writable())return;
- const ls=selectedLayers();
+ beginLayerTransform(d,h,resize,selectedLayers())
+}
+function beginLayerTransform(d,h,resize,ls){
  drag={...d,kind:resize?'resize':'move',h,old:{...cur()},...selectionStart(ls)};
  if(snapLayers&&!resize)drag.snapPending=ls
 }
@@ -80,7 +82,7 @@ function moveToolDown(e,point,pixel,h,d){
 // event, so rounding errors or repeated resampling never accumulate.
 function selectionStart(ls){
  const masks=new Map();
- if(ls.length>1||pickMode==='group')for(const l of ls)for(const f of l.groups||[]){
+ if(ls.length>1||tool==='move'&&pickMode==='group')for(const l of ls)for(const f of l.groups||[]){
   if(f.mask&&!masks.has(f)&&doc.layers.every(t=>!t.groups?.includes(f)||ls.includes(t)))masks.set(f,null)
  }
  return {frame:selectionFrame(ls),members:ls.map(l=>({l,old:{...l}})),masks}

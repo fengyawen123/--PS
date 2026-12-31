@@ -18,6 +18,20 @@ func runSmokeTests(_ app:Editor) {
     }
     // Deliver real AppKit events to this test window only, with no global
     // cursor movement. A synthetic DOM event would miss WebKit's own menu.
+    func mouse(_ type:NSEvent.EventType, _ xy:[Double]) {
+        let point = NSPoint(x:xy[0], y:web.isFlipped ? xy[1] : web.bounds.height - xy[1])
+        guard let event = NSEvent.mouseEvent(with:type, location:web.convert(point,to:nil), modifierFlags:[],
+            timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:app.window.windowNumber,
+            context:nil, eventNumber:0, clickCount:1, pressure:1) else { fatalError("Missing mouse event") }
+        // A background NSWindow consumes the first left click to gain focus.
+        // Send it to WebKit without taking focus from the user's active app.
+        switch type {
+        case .leftMouseDown: web.mouseDown(with:event)
+        case .leftMouseUp: web.mouseUp(with:event)
+        case .leftMouseDragged: web.mouseDragged(with:event)
+        default: app.window.sendEvent(event)
+        }
+    }
     func layerMenuTest() async throws {
         let target = try await check("""
         const label=doc.layers.find(l=>l.text?.value==='CANADIAN ROCKIES');
@@ -28,14 +42,7 @@ func runSmokeTests(_ app:Editor) {
         const r=row.getBoundingClientRect();
         return [r.x+r.width/2,r.y+r.height/2]
         """) as! [Double]
-        let point = NSPoint(x:target[0], y:web.isFlipped ? target[1] : web.bounds.height - target[1])
-        let location = web.convert(point,to:nil)
-        for type in [NSEvent.EventType.rightMouseDown,.rightMouseUp] {
-            guard let e = NSEvent.mouseEvent(with:type, location:location, modifierFlags:[],
-                timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:app.window.windowNumber,
-                context:nil, eventNumber:0, clickCount:1, pressure:1) else { fatalError("Missing secondary click") }
-            app.window.sendEvent(e)
-        }
+        mouse(.rightMouseDown,target);mouse(.rightMouseUp,target)
         try await snap("layer-menu")
         let opened = try await check("""
         const {event,id:target}=layerMenuProbe;
@@ -61,6 +68,211 @@ func runSmokeTests(_ app:Editor) {
         return 'NATIVE LAYER MENU PASS'
         """))
     }
+    func boardSaveMenuTest() async throws {
+        let row = try await check("""
+        const visible=boards.filter(b=>b.psdArtboard&&!b.psdArtboard.hidden);
+        const target=visible.find(b=>b.w===520&&b.h===780)||visible[0];
+        if(!target)throw Error('Missing a visible PSD artboard');
+        activateBoard(target,false,false);fitBoards();
+        const label=doc.layers.find(l=>l.text?.value==='点击扫码'&&layerVisible(l)&&!layerLocked(l));
+        if(label)selectOnCanvas(label);
+        const row=document.querySelector('#rows .artVisibility');
+        row.scrollIntoView({block:'nearest',behavior:'instant'});
+        window.boardSaveProbe={doc,id,dirty,index,revision:hist[index],tool,zoom,recoverySession};
+        row.addEventListener('contextmenu',e=>boardSaveProbe.event=e,{once:true});
+        const r=row.getBoundingClientRect();
+        return [r.x+r.width/2,r.y+r.height/2]
+        """) as! [Double]
+        mouse(.rightMouseDown,row);mouse(.rightMouseUp,row)
+        try await snap("board-save-menu")
+        let button = try await check("""
+        const button=menu.querySelector('button[data-a=boardPNG]:enabled');
+        if(!boardSaveProbe.event?.isTrusted||!boardSaveProbe.event.defaultPrevented||menu.hidden||!button)
+          throw Error('Missing artboard PNG save command');
+        button.addEventListener('click',e=>boardSaveProbe.clicked=e.isTrusted,{once:true});
+        const r=button.getBoundingClientRect();
+        return [r.x+r.width/2,r.y+r.height/2]
+        """) as! [Double]
+        mouse(.leftMouseDown,button);mouse(.leftMouseUp,button)
+        let expected = try await check("""
+        const state=boardSaveProbe,start=Date.now();
+        while((!state.clicked||busy)&&Date.now()-start<10000)await delayPaint();
+        if(!state.clicked||busy||!menu.hidden||modal.open)throw Error('Artboard PNG save did not finish');
+        if(doc!==state.doc||id!==state.id||dirty!==state.dirty||index!==state.index||
+           hist[index]!==state.revision||tool!==state.tool||zoom!==state.zoom||recoverySession!==state.recoverySession)
+          throw Error('Saving an artboard changed the editor state');
+        delete window.boardSaveProbe;
+        return [boardArchive.safeName(doc.title,'画板')+'.png',doc.w,doc.h]
+        """) as! [Any]
+        // TEST_HOST writes only beside the temporary test bundle.
+        let output = root.appendingPathComponent(expected[0] as! String)
+        let data = try Data(contentsOf:output)
+        guard data.starts(with:[137,80,78,71,13,10,26,10]), let bitmap=NSBitmapImageRep(data:data),
+              bitmap.pixelsWide == expected[1] as? Int, bitmap.pixelsHigh == expected[2] as? Int else {
+            throw NSError(domain:"BoardSave",code:1,userInfo:[NSLocalizedDescriptionKey:"Wrong artboard PNG format or size"])
+        }
+        print("NATIVE BOARD SAVE PASS",output.lastPathComponent,bitmap.pixelsWide,bitmap.pixelsHigh)
+    }
+    func toolbarTest() async throws {
+        _ = try await check("""
+        start({w:600,h:400,layers:[layer(scaled(sample,600,400),'湖畔日落')],name:'工具栏验证'});
+        window.toolProbe={
+          clicked:null,
+          async waitFor(ready){
+            const start=Date.now();
+            while(!ready()&&Date.now()-start<1500)await delayPaint()
+          },
+          point(x,y){
+            const b=board.getBoundingClientRect();
+            return [b.left+x*zoom,b.top+y*zoom]
+          },
+          anchors(){return penTransform(cur().vector.points,fromLocal(cur()))}
+        };
+        return true
+        """)
+        func clickTool(_ key:String) async throws {
+            let xy = try await check("""
+            const button=document.querySelector('#tools [data-tool="'+key+'"]');
+            if(!button)throw Error('Missing tool '+key);
+            button.scrollIntoView({block:'nearest',behavior:'instant'});
+            const r=button.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+            if(!button.contains(document.elementFromPoint(x,y)))throw Error('Obscured '+key);
+            toolProbe.clicked=null;
+            button.addEventListener('click',e=>{if(e.isTrusted)toolProbe.clicked=key},{once:true});
+            return [x,y]
+            """,arguments:["key":key]) as! [Double]
+            mouse(.leftMouseDown,xy);mouse(.leftMouseUp,xy)
+            _ = try await check("""
+            await toolProbe.waitFor(()=>toolProbe.clicked);
+            const active=document.querySelectorAll('#tools [data-tool].active');
+            if(toolProbe.clicked!==key||tool!==key||active.length!==1||active[0].dataset.tool!==key)
+              throw Error('Toolbar click failed for '+key+' / current '+tool);
+            return true
+            """,arguments:["key":key])
+        }
+        for key in ["artboard","move","select","wand","crop","pick","brush","erase","fill",
+                    "pen","text","arrow","hand","zoom","shape"] {
+            try await clickTool(key)
+        }
+        let corners = try await check("""
+        if(index!==0||doc.layers.length!==1)throw Error('Tool switch edited the document');
+        return [toolProbe.point(120,120),toolProbe.point(430,290)]
+        """) as! [[Double]]
+        mouse(.leftMouseDown,corners[0]);mouse(.leftMouseDragged,corners[1]);mouse(.leftMouseUp,corners[1])
+        _ = try await check("""
+        await toolProbe.waitFor(()=>index!==0);
+        if(index!==1||doc.layers.length!==2||!penUsable(cur()))throw Error('Shape drag did not create a path');
+        return true
+        """)
+        try await clickTool("direct")
+        let points = try await check("""
+        if(!penState.overlay||penState.overlay.hidden)throw Error('Direct selection overlay missing');
+        toolProbe.before=toolProbe.anchors();
+        const a=toolProbe.before[0];
+        return [toolProbe.point(a.x,a.y),toolProbe.point(a.x+24,a.y-35)]
+        """) as! [[Double]]
+        mouse(.leftMouseDown,points[0]);mouse(.leftMouseUp,points[0])
+        _ = try await check("""
+        await toolProbe.waitFor(()=>penSelection()===0);
+        if(penSelection()!==0||index!==1)throw Error('Anchor selection failed');
+        return true
+        """)
+        mouse(.leftMouseDown,points[0]);mouse(.leftMouseDragged,points[1]);mouse(.leftMouseUp,points[1])
+        _ = try await check("""
+        await toolProbe.waitFor(()=>index!==1);
+        const old=toolProbe.before,now=toolProbe.anchors(),a=old[0],b=now[0];
+        if(index!==2||Math.abs(b.x-a.x-24)>2||Math.abs(b.y-a.y+35)>2||
+           now.length!==old.length||now.some((p,i)=>i&&Math.hypot(p.x-old[i].x,p.y-old[i].y)>.01))
+          throw Error('Direct selection did not move just the chosen anchor');
+        return true
+        """)
+        try await snap("direct-selection")
+        _ = try await check("""
+        action('undo');
+        if(JSON.stringify(toolProbe.anchors())!==JSON.stringify(toolProbe.before))throw Error('Anchor undo');
+        return true
+        """)
+        try await clickTool("direct")
+        let photo = try await check("""
+        return [toolProbe.point(475,317),toolProbe.point(522,352)]
+        """) as! [[Double]]
+        mouse(.leftMouseDown,photo[0]);mouse(.leftMouseUp,photo[0])
+        _ = try await check("""
+        await toolProbe.waitFor(()=>cur()===doc.layers[0]&&!drag);
+        const b=board.getBoundingClientRect(),frame=box.getBoundingClientRect();
+        if(tool!=='direct'||cur()!==doc.layers[0]||+document.querySelector('.row.current')?.dataset.layer!==id||
+           !penState.overlay.hidden||index!==1||['x','y','width','height'].some(k=>Math.abs(b[k]-frame[k])>1))
+          throw Error('Direct selection failed to show the photo frame');
+        return true
+        """)
+        try await snap("direct-photo")
+        mouse(.leftMouseDown,photo[0]);mouse(.leftMouseDragged,photo[1]);mouse(.leftMouseUp,photo[1])
+        print(try await check("""
+        await toolProbe.waitFor(()=>index!==1);
+        const alpha=()=>ctx(image).getImageData(2,2,1,1).data[3];
+        if(index!==2||Math.abs(cur().x-47)>2||Math.abs(cur().y-35)>2||alpha()!==0)
+          throw Error('Direct selection photo drag failed');
+        action('undo');
+        if(index!==1||doc.layers[0].x||doc.layers[0].y||alpha()!==255)throw Error('Photo move undo');
+        delete window.toolProbe;
+        return 'NATIVE TOOLBAR PASS · 16 tools, shape drag, direct selection, anchor and photo drags, undo'
+        """))
+    }
+    func documentsTest() async throws {
+        guard app.openPanel(multiple:true).allowsMultipleSelection,
+              !app.openPanel(multiple:false).allowsMultipleSelection else {
+            throw NSError(domain:"Documents",code:1,userInfo:[NSLocalizedDescriptionKey:"Wrong file panel selection mode"])
+        }
+        // TEST_HOST saves these two fixtures beside the isolated test bundle.
+        let names = ["湖畔暖霞.png","山间暮色.png"]
+        _ = try await check("""
+        window.documentProbe={previous:activeDocument,first:documentEntries.length};
+        for(const [i,name] of names.entries()){
+          const c=scaled(sample,i?720:480,i?480:320),g=ctx(c);
+          g.fillStyle=i?'#0b45902b':'#fb713143';g.fillRect(0,0,c.width,c.height);
+          if(!await download(await encodePixels(c,'png',1),name))throw Error('Missing multi-file fixture')
+        }
+        return true
+        """,arguments:["names":names])
+        app.application(NSApp,open:names.map { root.appendingPathComponent($0) })
+        for _ in 0..<200 {
+            if app.pendingFiles.isEmpty { break }
+            try await Task.sleep(nanoseconds:50_000_000)
+        }
+        guard app.pendingFiles.isEmpty else {
+            throw NSError(domain:"Documents",code:2,userInfo:[NSLocalizedDescriptionKey:"Finder file queue stalled"])
+        }
+        _ = try await check("""
+        const {first}=documentProbe,second=first+1;
+        const tabs=document.querySelectorAll('#documentTabs button[role=tab]');
+        if(documentEntries.length!==first+2||tabs.length!==documentEntries.length||
+           !tabs[first].textContent.includes('湖畔暖霞')||!tabs[second].textContent.includes('山间暮色')||
+           tabs[second].getAttribute('aria-selected')!=='true'||activeDocument!==documentEntries[second]||doc.w!==720)
+          throw Error('Finder did not open two ordered document tabs');
+        tabs[first].click();
+        if(activeDocument!==documentEntries[first]||doc.w!==480||index!==0||dirty)throw Error('Tab click');
+        insert(layer(whiteCanvas(20,20),'仅第一张'),'单独编辑');
+        if(!switchDocument(second)||doc.w!==720||dirty||index!==0||doc.layers.length!==1)
+          throw Error('Independent documents shared edits');
+        if(await closeDocument(first)||await prepareDocumentQuit()||
+           documentEntries.length!==first+2||activeDocument!==documentEntries[second])
+          throw Error('Cancelled close or quit changed the active document');
+        return true
+        """)
+        try await snap("documents")
+        print(try await check("""
+        const {first,previous}=documentProbe;
+        if(!await closeDocument(first+1)||documentEntries.length!==first+1||
+           activeDocument!==documentEntries[first]||index!==1||!dirty||cur().name!=='仅第一张')
+          throw Error('Closing clean tab lost edits in its neighbor');
+        action('undo');
+        if(index!==0||doc.layers.length!==1||!switchDocument(documentEntries.indexOf(previous))||
+           activeDocument!==previous||doc.name!=='工具栏验证'||index!==1)
+          throw Error('Per-document undo or previous workspace lost');
+        delete window.documentProbe;
+        return 'NATIVE DOCUMENTS PASS · Finder batch, tab switching, independent undo, cancel and close'
+        """))
+    }
     Task { @MainActor in
        do {
          if let phase=ProcessInfo.processInfo.environment["GY_RECOVERY_TEST"] {
@@ -76,7 +288,8 @@ func runSmokeTests(_ app:Editor) {
                  commit('修改');const t=Date.now();
                  while(!recoverySession.time&&Date.now()-t<8000)await delayPaint();
                  if(!recoverySession.time||!dirty)throw Error(recoverySession.error||'checkpoint timer');
-                 if(!await smartAction('smartConvert')||!await smartAction('smartEdit'))throw Error('smart edit');
+                 for(let i=0;i<3;i++)if(!await smartAction('smartConvert'))throw Error('wrap nested layer');
+                 for(let i=0;i<3;i++)if(!await smartAction('smartEdit'))throw Error('open nested layer');
                  action('add');cur().name='未应用图层';commit('修改草稿');
                  if(!await recoveryFlush())throw Error(recoverySession.error||'smart checkpoint');
                  const {items}=await recoveryStorage('List');
@@ -95,11 +308,23 @@ func runSmokeTests(_ app:Editor) {
                  if(document.querySelectorAll('[data-restore]').length!==2)throw Error('missing startup copies');
                  document.querySelector('[data-restore]').click();
                  while(busy&&Date.now()-t<9000)await delayPaint();
-                 if(!dirty||!smartActive()||doc.layers.length!==2||cur().name!=='未应用图层')
+                 if(!dirty||smartChain().length!==3||doc.layers.length!==2||cur().name!=='未应用图层')
                    throw Error('missing nested draft');
-                 if(!await smartAction('smartApply')||!smartLayer(cur())||doc.name!=='自动恢复测试')
+                 if(!await smartAction('smartApplyAll')||!smartLayer(cur())||doc.name!=='自动恢复测试')
                    throw Error('parent not restored');
                  if(!await save()||dirty||(await recoveryStorage('List')).items.length)throw Error('save and cleanup');
+                 if(!await smartAction('smartEffects'))throw Error('missing smart controls');
+                 const menu=document.querySelector('#soPreset');
+                 menu.value='flag';menu.dispatchEvent(new Event('change'));
+                 document.querySelector('#soAdd').click();
+                 document.querySelector('#submit').click();
+                 if(modal.open||!smartHasWarp(cur().psdSpecial.placedLayer)||
+                    cur().psdSpecial.placedLayer.filter?.list[0].type!=='gaussian blur')throw Error('smart FX');
+                 action('newAdjustment');
+                 document.querySelector('#submit').click();
+                 if(!document.querySelector('.nativeCurve')||cur().psdAdjustment.type!=='curves')throw Error('curve panel');
+                 cur().psdAdjustment={type:'curves',channels:[[{input:0,output:0},{input:90,output:118},{input:255,output:255}]]};
+                 commit('曲线');
                  const label=textLayer({value:'ABCD',size:14,font:'Arial',spacing:0,color:'#ffffff'},32,24);
                  insert(label,'文字');startInline(label);
                  inlineEdit.field.setSelectionRange(1,3);
@@ -112,7 +337,19 @@ func runSmokeTests(_ app:Editor) {
                  const file=await exportPSD(doc);
                  if(!await download(file.blob,'Compatibility.psd'))throw Error('Adobe fixture');
                  await save();
-                 return 'NATIVE RECOVERY RESTART PASS'
+                 const path=layer(cn(480,240),'弧线',40,40,{vector:{kind:'path',closed:false,fill:false,stroke:true,
+                    strokeWidth:2,strokeColor:'#ffffff',fillColor:'#ffffff',
+                    points:[vectorKnot(0,180,0,180,130,0),vectorKnot(480,180,350,0)]}});
+                 start({name:'路径文字',w:560,h:320,layers:[path]});
+                 action('pathType');
+                 document.querySelector('#fields textarea').value='光屿 Path';
+                 document.querySelector('#submit').click();
+                 if(!isPathType(cur().psdText))throw Error('path text creation');
+                 const copy=await exportPSD(doc);
+                 const result=await importPSD(await copy.blob.arrayBuffer(),'路径文字');
+                 if(!result.doc.layers.some(l=>isPathType(l.psdText)))throw Error('path text PSD reopen');
+                 await save();
+                 return 'NATIVE RECOVERY RESTART PASS · 3 levels, warp, smart filters, curves, path type'
                  """))
              }
              // Stop without AppKit's graceful close / discard path.
@@ -285,6 +522,7 @@ func runSmokeTests(_ app:Editor) {
              if(cur().text.value!==old)throw Error('Mixed type undo');
              return ['NATIVE TYPE RUNS PASS',ranges(exported)]
              """))
+             try await boardSaveMenuTest()
              let projectFile=try app.readFile(root.appendingPathComponent(URL(fileURLWithPath:source).deletingPathExtension().lastPathComponent+".gy"))
              let psdCopy=try app.readFile(root.appendingPathComponent("PSD-roundtrip.psd"))
              print(try await check("""
@@ -410,6 +648,8 @@ func runSmokeTests(_ app:Editor) {
          if(handle({x:136,y:126})!==-1||handle({x:160,y:150})!==4)throw Error('Tiny handle zones');
          return 'NATIVE CLIP AND HANDLE PASS'
          """))
+         try await toolbarTest()
+         try await documentsTest()
          print("NATIVE PASS",root.path)
          fflush(stdout); exit(0)
        }catch{print("FAIL",(error as NSError).userInfo);fflush(stdout);exit(1)}

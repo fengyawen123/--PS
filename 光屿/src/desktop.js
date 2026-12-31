@@ -3,13 +3,12 @@ const host=window.webkit?.messageHandlers?.desktop;
 let busy=false, lastState;
 const callMac=(op,args={})=>host.postMessage({op,...args});
 function syncWindow(){
- recoveryStatus();
+ recoveryStatus();syncDocumentTabs();
  if(!host||!doc)return;
- const edited=dirty||penHasDraft()||smartActive(),recoveryID=recoverySession?.id||'';
- const parentName=smartSession?.doc.name??null;
- const state=JSON.stringify([doc.name,edited,recoveryID,parentName]);
+ const edited=documentEntries.some(documentDirty);
+ const state=JSON.stringify([doc.name,edited]);
  if(state!==lastState){
-  lastState=state;callMac('state',{title:doc.name,dirty:edited,recoveryID,parentName}).catch(console.error)
+  lastState=state;callMac('state',{title:doc.name,dirty:edited}).catch(console.error)
  }
 }
 function desktopReady(){
@@ -45,7 +44,7 @@ async function save(closing=false){
  if(busy||drag||modal.open||!finishInline(true))return false;
  if(penDrawing()&&!penFinish(false))return false;
  if(smartActive()){
-  const applied=await smartAction('smartApply');
+  const applied=await smartAction(closing?'smartApplyAll':'smartApply');
   if(!closing||!applied||smartActive())return false
  }
  try{
@@ -59,19 +58,22 @@ async function save(closing=false){
  finally{progress()}
 }
 async function receiveDesktopFile(f,place=false){
- if(!f||busy||modal.open||!finishInline(true))return;
+ if(!f)return true;
  const ext=f.name.split('.').at(-1).toLowerCase();
  const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(f.data):Uint8Array.from(atob(f.data),s=>s.charCodeAt(0));
- return await loadFile(new File([bytes],f.name,{type:'image/'+(ext==='jpg'?'jpeg':ext)}),place)
+ return openFiles([new File([bytes],f.name,{type:'image/'+(ext==='jpg'?'jpeg':ext)})],place,!!f.batch)
+}
+async function receiveFinderFile(file,place=false){
+ if(!canChangeDocument())return false;
+ return receiveDesktopFile(file,place)
 }
 async function openDesktop(place){
- try{await receiveDesktopFile(await callMac('open'),place)}catch(e){alert('打开失败 · '+e.message)}
+ try{await callMac('open',{place})}catch(e){alert('打开失败 · '+e.message)}
 }
 function psdInfo(warnings,report){
  if(warnings.length)showPsdReport(report,warnings)
 }
-async function readPSD(file,place){
- if(!place&&!replaceOK())return;
+async function readPSD(file,place,batch=false){
  try{
   progress('正在读取 PSD 图层…');await delayPaint();
   const result=await importPSD(await file.arrayBuffer(),file.name.replace(/\.psd$/i,''));
@@ -91,14 +93,15 @@ async function readPSD(file,place){
    if(folder)while(doc.layers[i+1]?.groups?.[0]===folder)i++;
    doc.layers.splice(i+1,0,...ls);id=result.doc.last;
    leaveMask();setTool('move');commit('导入 PSD 图层')
-  }else openWorkspace(result.boards,result.active);
-  psdInfo(result.warnings,result.report)
+  }else newDocument(()=>openWorkspace(result.boards,result.active),file.name);
+  if(batch&&result.warnings.length)toast(file.name+' 有兼容性提醒，请在对应标签查看「PSD 检查」');
+  else psdInfo(result.warnings,result.report)
  }finally{progress()}
 }
-async function writePSD(name=activeTitle(),workspace=false){
+async function writePSD(name=activeTitle(),workspace=false,target=doc){
  try{
   progress(workspace?'正在编码全部画板和图层…':'正在编码 PSD 图层和蒙版…');await delayPaint();
-  const {blob,warnings,report}=workspace?await exportWorkspacePSD(boards):await exportPSD(doc);
+  const {blob,warnings,report}=workspace?await exportWorkspacePSD(boards):await exportPSD(target);
   if(warnings.length&&!await confirmPsdExport(report,warnings))return;
   if(await download(blob,name+'.psd'))toast(host?'已保存 PSD 副本':'已请求下载 PSD 副本')
  }catch(e){alert('无法导出 PSD · '+e.message)}
@@ -158,12 +161,21 @@ async function encodePixels(c,format,quality){
  if(!blob||blob.type!==mime)throw Error('编码失败，请尝试其他格式或减小图片尺寸。');
  return blob
 }
-async function exportPixels(c,v){
+function exportPixels(c,v){
+ return saveRaster(v,()=>encodePixels(c,v.format,+v.quality/100))
+}
+function exportBoardPixels(target,v){
+ if(target.psdArtboard?.hidden)return toast('请先在图层面板显示画板「'+target.title+'」');
+ return saveRaster(v,()=>boardArchive.encode(target,v.format,+v.quality/100))
+}
+async function saveRaster(v,encode){
  progress('正在导出图片…');
  try{
-  const blob=await encodePixels(c,v.format,+v.quality/100);
-  const ok=await download(blob,v.name+'.'+(v.format==='jpeg'?'jpg':v.format));
-  if(ok)toast(host?'已导出图片':'已请求下载图片')
+  const filename=v.name+'.'+(v.format==='jpeg'?'jpg':v.format);
+  const blob=await encode();
+  const ok=await download(blob,filename);
+  if(ok)toast((host?'已保存 ':'已请求下载 ')+filename);
+  return ok
  }catch(e){alert('导出失败 · '+e.message)}
  finally{progress()}
 }
