@@ -1,0 +1,4 @@
+process.chdir(__dirname);
+const fs=require('fs'),read=p=>fs.readFileSync(p,'utf8');
+const page=read('editor.html').replace('/*style*/',()=>read('editor.css')+'\n'+read('boards.css')+'\n'+read('inline-text.css')+'\n'+read('inspector.css')+'\n'+read('vectors.css')+'\n'+read('pen.css')+'\n'+read('effects.css')).replace('/*code*/',()=>`/* Lucide icons\n${read('lucide-LICENSE.txt')} */\nconst icons=${read('icons.json')};\nconst lake='data:image/png;base64,${fs.readFileSync('lake.png').toString('base64')}';\n`+['vendor/ag-psd.js','vendor/webp-codec.js','webp.js','layer-groups.js','layer-pick.js','layer-batch.js','layer-menu.js','inline-text.js','psd-text.js','psd-special.js','psd.js','desktop.js','masks.js','subject.js','workspace-io.js','boards.js','board-example.js','batch.js','snap.js','layer-snaps.js','layer-selection.js','inspector.js','vectors.js','pen.js','patterns.js','effects.js','editor.js'].map(read).join('\n;\n'));
+fs.writeFileSync("../光屿图片编辑器.html",page);

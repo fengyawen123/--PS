@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+
+# Local builds and packaged releases
+/光屿.app/
+/光屿-*.zip
+/光屿图片编辑器.html
+
+# Exported samples, previews and local PSD verification files
+/示例/
+/兼容性验证/
+/界面预览.png
+/多画板预览.png

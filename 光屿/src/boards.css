@@ -1,0 +1,57 @@
+/* Artboards live in world space, while controls and guide labels stay at screen scale. */
+#surfaces,#guides{position:absolute;inset:0;pointer-events:none}
+.workspaceBoard,#outline{position:absolute;pointer-events:none}
+.workspaceBoard:not(.activeBoard){background:repeating-conic-gradient(#ccc 0 25%,white 0 50%) 0 /16px 16px;box-shadow:0 4px 18px #0004}
+.workspaceBoard canvas{width:100%;height:100%;display:block}
+.boardCap{position:absolute;bottom:100%;left:0;display:flex;align-items:center;gap:8px;height:28px;white-space:nowrap;cursor:move;pointer-events:auto;font-size:12px;font-weight:500;color:#bbc0cb}
+.boardCap span{overflow:hidden;text-overflow:ellipsis}
+.boardCap small{font-size:10px;font-variant-numeric:tabular-nums}
+.boardCap:hover,.activeBoard .boardCap{color:var(--accent)}
+.activeBoard{z-index:1}
+#stage.many #board{outline:1px solid #70e4c2aa}
+#stage.art .activeBoard .boardCap span{font-weight:600}
+#stage.art #box em{background:var(--accent);border-radius:1px;width:8px;height:8px}
+#outline{border:1px solid var(--accent);background:#70e4c214}
+#outline.bad{border-color:#fc6e83}
+#outline span,.measure span{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);white-space:nowrap;padding:3px 6px;border-radius:4px;font-size:11px;background:#15372c;color:white}
+.guide,.measure{position:absolute;background:#ff6cca}
+.measure span{background:#b63282;padding:2px 4px}
+#zooms,#original{z-index:2}
+#stage.many:not(.art) #board{box-shadow:0 4px 20px #0008}
+#boardSelector{display:flex;align-items:center;gap:4px;height:44px;flex:none;padding:5px 10px 5px 16px;border-bottom:1px solid var(--line)}
+#boardSelector>svg{color:var(--accent)}
+#boardSelector select{font-size:12px;flex:1;background:none;border-color:transparent;font-weight:500;text-overflow:ellipsis}
+#boardSelector select:hover{background:var(--field)}
+#boardSelector button,.boardHead button{min-width:25px;padding:0 4px;color:#cfd3da}
+#boardToolPane{display:flex;flex-direction:column;flex:none;height:clamp(265px,39vh,385px);padding:0 15px 12px;gap:10px}
+.boardHead,.boardGeometry label,.boardEntry,.boardBottom{display:flex;align-items:center;gap:7px}
+.boardHead{height:33px;flex:none;padding-top:7px}
+.boardGeometry{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px}
+.boardGeometry label{min-width:0;font-size:11px;color:var(--sub);background:var(--field);padding:0 0 0 10px;border-radius:5px;border:1px solid var(--border)}
+.boardGeometry input[data-geo]{width:100%;text-align:left;border:none;background:none;height:26px;font-size:12px;padding:0 5px;color:var(--fg)}
+#boardList{position:relative;overflow:auto;flex:1;border-block:1px solid var(--line);padding:5px 0}
+.boardEntry{height:48px;cursor:pointer;padding:0 7px;border-radius:5px;gap:9px}
+.boardEntry>span,.boardLabel small{font-size:11px;font-variant-numeric:tabular-nums;color:var(--sub)}
+.boardEntry:hover{background:#ffffff09}
+.boardEntry.chosenBoard{background:#354542;color:#aff9e6}
+.boardEntry button{min-width:22px;width:22px;padding:0;color:var(--sub);opacity:0}
+.boardEntry.chosenBoard button,.boardEntry:hover button,.boardEntry button:focus-visible{opacity:1}
+.boardEntry button svg{width:14px}
+.boardLabel{flex:1;min-width:0;display:grid;gap:1px}
+.boardLabel b{font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:500}
+.miniBoard{display:grid;align-items:center;justify-items:center;width:46px;height:34px}
+.miniBoard canvas{width:100%;height:100%;min-width:0;min-height:0}
+.boardBottom button{flex:1;background:var(--field);font-size:12px}
+.boardBottom button:last-child,#params [data-a=boardBatch]{background:#70e4c217;color:var(--accent)}
+nav button{padding:0 clamp(6px,.57vw,10px)}
+#name{left:53%;max-width:min(20vw,240px)}
+#params [data-a]{font-size:12px}
+@media(max-width:1200px){nav button{padding:0 5px}nav{gap:0}#name{max-width:14vw;left:56%}#params{gap:1px}#params i{margin-inline:4px}}
+@media(min-width:961px) and (max-width:1040px){#name{max-width:12vw;left:56%}header .end .outlined span{display:none}}
+@media(max-width:960px){#name{left:41%;max-width:28vw}}
+@media(max-height:795px){#boardToolPane{height:272px;gap:6px}#boardSelector{height:39px}.boardEntry{height:42px}#boardToolPane .boardGeometry input{height:23px}}
+@media(max-height:700px){#tools button[data-tool]{height:29px}}
+
+@media(max-height:795px){#boardToolPane{height:288px}#boardList{padding:2px 0}.boardEntry{height:40px}}
+#params [data-a=boardMode]{color:var(--accent);background:#70e4c211}
+@media(min-width:961px) and (max-width:1090px){#params b{display:none}#params label{margin-right:4px}#params button[data-a^=align]{min-width:25px;padding:0 3px}#options{padding:0 8px}}

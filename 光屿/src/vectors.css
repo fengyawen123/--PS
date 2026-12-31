@@ -1,0 +1,13 @@
+.vectorPreview{position:absolute;pointer-events:none}
+#params .vectorField{display:flex;align-items:center;gap:5px;margin:0 4px;white-space:nowrap}
+#params .vectorField label{margin:0;gap:4px}
+#params .vectorField input[type=number]{width:46px;padding:0 3px}
+#params .vectorField input[type=color]{width:27px;height:23px}
+#params .vectorField:has(:not(:checked)[type=checkbox]) input[type=color]{opacity:.6}
+#params .vectorField input:invalid{border-color:#ff9494}
+#params [data-a=vectorPoints],#params [data-a=vectorNew]{font-size:12px;padding-inline:6px;gap:4px}
+@media(max-width:1150px){
+ #options:has([data-vector]) .end span{display:none}
+ #params:has([data-vector]){gap:3px}
+ #params:has([data-vector]) b{display:none}
+}

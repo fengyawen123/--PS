@@ -1,0 +1,28 @@
+/* While typing, the stage remains live. Only the tool options change. */
+.typing #params,.typing #options>.end{display:none}
+#typeOptions,.typeSettings{display:flex;align-items:center;min-width:0;gap:10px}
+#typeOptions{width:100%}
+.typeSettings{overflow:auto;scrollbar-width:none;margin-right:auto;padding:2px 0}
+.typeSettings>*{flex-shrink:0}
+.typeSettings label{gap:6px;white-space:nowrap}
+.typeSettings select{max-width:190px}
+.typeSettings input[type=number]{width:86px}
+.typeSettings input:invalid{border-color:#ff9494}
+.typeSettings input[type=color]{width:32px;box-shadow:0 0 0 1px #ffffff40;border-radius:5px}
+#typeNote{color:var(--sub);white-space:nowrap;font-size:11px}
+#inlineText{
+ position:absolute;z-index:3;left:0;top:0;transform-origin:0 0;
+ box-sizing:content-box;display:block;border:0;margin:0;padding:0;
+ outline:1px solid var(--accent);outline-offset:2px;border-radius:0;
+ color:transparent;background:transparent;caret-color:#4ff9cf;
+ -webkit-text-fill-color:transparent;-webkit-appearance:none;appearance:none;
+ overflow:hidden;resize:none;white-space:pre;word-wrap:normal;
+ -webkit-user-select:text;user-select:text;touch-action:manipulation;
+ cursor:text;forced-color-adjust:none
+}
+#inlineText::selection{background:rgba(65,158,255,.45);color:transparent}
+#inlineText::placeholder{color:#a4b9c5;-webkit-text-fill-color:#a4b9c5;text-shadow:0 1px 3px #1118}
+#box.picked{border-color:#73edcd;box-shadow:0 0 0 1px #102d2555}
+#box.picked em{width:8px;height:8px;border-radius:1px}
+#box.outlineOnly em{display:none}
+@media(max-width:1060px){#typeNote{display:none}.typeSettings input[type=number]{width:75px}}
